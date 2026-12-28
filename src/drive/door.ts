@@ -5,12 +5,13 @@ const KEY = 'spec'
 
 export function openGame(spec: Spec) {
   try { sessionStorage.setItem(KEY, JSON.stringify(spec)) } catch { /* the colours still travel in the address */ }
-  // the new map needs a keyboard and a recent browser on a computer; phones and older browsers get the island
-  const page = 'gpu' in navigator && !matchMedia('(pointer: coarse)').matches ? 'hyper' : 'drive'
-  const go = () => { location.href = `./${page}.html?${new URLSearchParams(spec)}` }
+  // the new map needs a recent browser, on a computer or a phone; older ones, and phones with very little memory, get the island
+  const { gpu, deviceMemory = 8 } = navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown> }; deviceMemory?: number }
+  const page = gpu && deviceMemory >= 3 ? Promise.race([gpu.requestAdapter().then((a) => (a ? 'hyper' : 'drive'), () => 'drive'), new Promise<string>((ok) => setTimeout(() => ok('hyper'), 1500))]) : Promise.resolve('drive')
+  const go = async () => { location.href = `./${await page}.html?${new URLSearchParams(spec)}` }
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return go()
   const veil = document.createElement('div')
-  veil.style.cssText = `position:fixed;inset:0;z-index:99;background:${page === 'hyper' ? '#15171a' : '#c9d8e4'}`
+  veil.style.cssText = 'position:fixed;inset:0;z-index:99;background:#15171a'
   document.body.append(veil)
   veil.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: 'ease-in' })
   setTimeout(go, 460) // not tied to the fade, which a browser may hold back

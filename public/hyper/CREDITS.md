@@ -2,7 +2,7 @@
 
 ## Other cars on the road
 
-All in `cars.bin`, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Simplified, repainted and joined into one file.
+All in `cars.bin`, and simplified further in `phone/cars.pack`, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Simplified, repainted and joined into one file.
 
 | Car | By |
 | --- | --- |

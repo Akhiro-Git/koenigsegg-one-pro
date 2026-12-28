@@ -26,8 +26,8 @@ You need [Node.js](https://nodejs.org) 22 or newer. On Windows, double-click `st
 | `src/sections` | The words over each scene, the configurator and the last scene |
 | `src/scene` | Studio lighting, floor and camera |
 | `src/car` | The car, with live paint, accent and wheel colours |
-| `public/hyper.html`, `public/real`, `public/hyper` | The driving game that **Drive this car** opens: a lake, a mountain pass and real light. It is already built, and needs a computer with a graphics card and a recent Chrome or Edge |
-| `src/drive` | The game from before, an open island. Phones and older browsers still get this one |
+| `public/hyper.html`, `public/real`, `public/hyper` | The driving game that **Drive this car** opens: a lake, a mountain pass and real light. It is already built, and needs a recent browser on a computer or a phone. Phones and weaker computers get lighter pictures and shapes from `public/hyper/phone` |
+| `src/drive` | The game from before, an open island. Older browsers, and phones with very little memory, still get this one |
 | `src/sim`, `sim.html` | A city and coast driving simulator, on its own page, with [its credits](public/sim/CREDITS.md) |
 | `src/lib` | Sound and smooth scrolling |
 | `public/sound` | Engine, sea, crickets and the night's song, with [their credits](public/sound/CREDITS.md) |

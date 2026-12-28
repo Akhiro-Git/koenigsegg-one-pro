@@ -10,6 +10,7 @@ __pycache__
 !public/models/mcqueen.glb
 !public/hyper/table.glb
 !public/hyper/terrace.glb
+!public/hyper/phone/*.glb
 !public/sim/street.glb
 # a test copy of the driving game
 public/hyper-lake.html
