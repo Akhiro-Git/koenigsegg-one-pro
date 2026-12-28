@@ -34,6 +34,8 @@ function useStory() {
         if (t >= 0) p = i + Math.min(1, t)
       })
       if (calm && !anyPoint) p = STILLS.reduce((a, b) => (Math.abs(b - p) < Math.abs(a - p) ? b : a))
+      const poster = document.getElementById('poster')
+      if (poster) poster.style.opacity = p < 0.6 ? '1' : '0'
       story.target = p
       story.wake()
     }

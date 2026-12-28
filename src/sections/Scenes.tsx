@@ -178,11 +178,10 @@ export function Scenes({ loading }: { loading: number | null }) {
       </Scene>
 
       <Scene id="road" length={320}>
-        <Beat from={0.9} to={1.06} className={`${EDGE} bottom-[8svh]`}>
+        <Beat from={0.12} to={0.8} className={`${EDGE} bottom-[8svh]`}>
           <div>
             <h2 className={H}>Out of the studio</h2>
             <p className={`${P} on-film`}>A tight bend above the sea. Brake late, turn in, and let the V8 pull you out.</p>
-            <p className="soft on-film by-hand mt-6 text-[15px]">Scroll on for the night drive</p>
           </div>
         </Beat>
       </Scene>

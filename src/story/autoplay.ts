@@ -5,11 +5,11 @@ import { FILM, story } from './timeline'
 
 /** The drives run at the speed they were filmed. */
 const FPS = 24
-/** One scroll starts each drive, which then plays to its end: the day's, and the sunset with the night's. Steps are [story point, seconds to get there]. */
+/** One scroll starts the drives, which then play to their end: the day's, straight into the sunset, and the night's. Steps are [story point, seconds to get there]. */
 type Step = [to: number, seconds: number]
-const DAY: Step[] = [[7.02, 0.9], [7.97, FILM.day / FPS], [7.985, 0.4]]
-const NIGHT: Step[] = [[8.2, FILM.dusk / FPS + 0.3], [8.81, FILM.night / FPS], [8.82, 0.3]]
-const DRIVES: [from: number, steps: Step[]][] = [[6.9, DAY], [7.985, NIGHT]]
+const DAY: Step[] = [[7.02, 0.9], [7.97, FILM.day / FPS], [8, 0.04]]
+const NIGHT: Step[] = [[8.2, FILM.dusk / FPS + 0.2], [8.81, FILM.night / FPS], [8.82, 0.3]]
+const START = 6.9, DRIVES = [...DAY, ...NIGHT]
 /** How much quicker than first written the story plays. The drives keep the speed they were filmed at. */
 const PACE = 1.25
 const reading = (...steps: Step[]) => steps.map(([to, seconds]): Step => [to, seconds / PACE])
@@ -23,7 +23,7 @@ const TOUR: Step[] = [
     [5.18, 2.2], [5.48, 8], [5.74, 2.2], [5.87, 5.5], // the smoke
     [6.14, 1.8], [6.62, 4.6], [6.9, 2.2], // away
   ),
-  ...DAY, ...reading([7.985, 2.6]), ...NIGHT, // both drives, each with a moment to read
+  ...DRIVES,
   ...reading([8.82, 1.6], [9.2, 2.6], [9.62, 7]), // pick a colour
 ]
 const END = 8.82
@@ -85,8 +85,7 @@ export function autoplay(lenis: Lenis) {
   }
   const play = () => {
     const now = story.target
-    const drive = DRIVES.findLast(([from]) => now >= from - 0.001)
-    if (drive && now < END - 0.001) glide(...drive)
+    if (now >= START - 0.001 && now < END - 0.001) glide(START, DRIVES)
   }
   toggle = () => {
     if (toured) return release()
@@ -115,10 +114,10 @@ export function autoplay(lenis: Lenis) {
       return true
     }
     if (playing) return true
-    // what is left of the scroll that started the last drive does not start the next one
+    // what is left of the scroll that started the drives does not carry on past them
     if (now - ended < 1000 && !fresh) return true
     ended = -1e9
-    if (story.target < DRIVES[0][0] || story.target >= END - 0.001) return false
+    if (story.target < START || story.target >= END - 0.001) return false
     play()
     return playing
   }
@@ -147,7 +146,7 @@ export function autoplay(lenis: Lenis) {
       playing = false
       setToured(false)
     }
-    if (!playing && down && !lenis.userData.menu && performance.now() - moved < 1500 && performance.now() - ended > 1000 && story.target >= DRIVES[0][0] && story.target < DRIVES[1][0] - 0.02) play()
+    if (!playing && down && !lenis.userData.menu && performance.now() - moved < 1500 && performance.now() - ended > 1000 && story.target >= START && story.target < END - 0.02) play()
   })
   // the page's height has changed, so carry on from here with new places
   const resize = () => { if (toured) glide(0, TOUR, true) }
