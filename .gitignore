@@ -1,0 +1,18 @@
+node_modules
+dist
+shots
+__pycache__
+*.blend
+*.hdr
+*.gltf
+# 3D models: only the ones the site uses, each credited in the README or beside it
+*.glb
+!public/models/mcqueen.glb
+!public/hyper/table.glb
+!public/hyper/terrace.glb
+!public/sim/street.glb
+# a test copy of the driving game
+public/hyper-lake.html
+public/real/hyper-lake.*
+# checksums from an earlier transfer, out of date
+SHA256SUMS
