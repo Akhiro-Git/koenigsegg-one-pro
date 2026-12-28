@@ -30,13 +30,15 @@ const under = (w: N, feet = FEET) => feet.reduce((all: N, f) => {
 export type Air = { near: THREE.Vector3; colour: THREE.Color }
 export function buildPost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, sky: (d: N) => N, loose: Loose, o: { scale?: number; gi?: boolean; taa?: boolean } = {}) {
   const { scale = 0.67, gi = P.bounce, taa = true } = o
+  // where nothing was drawn there is only sky. Some phones count the depth the other way round
+  const none = (d: N) => (renderer.reversedDepthBuffer ? d.lessThanEqual(0) : d.greaterThanEqual(1)), some = (d: N) => none(d).not()
   const p = pass(scene, camera)
   p.setResolutionScale(scale)
   p.setMRT(mrt({ output, normal: packNormalToRGB(normalView), albedo: vec4(diffuseColor.rgb, 1), velocity: vec4(velocity, 0, 1) }))
   for (const k of ['normal', 'albedo']) p.getTexture(k).type = THREE.UnsignedByteType
   const beauty = p.getTextureNode('output'), depth = p.getTextureNode('depth'), packed = p.getTextureNode('normal'), albedo = p.getTextureNode('albedo'), speed = p.getTextureNode('velocity')
   // on a sheet as fine as the screen, because drops are thin
-  loose.link(p.getTexture('depth'))
+  loose.link(p.getTexture('depth'), none)
   const air2 = pass(loose.scene, camera, { depthBuffer: false }), floating = air2.getTextureNode('output')
   const normal = sample((q: N) => unpackRGBToNormal(packed.sample(q)))
   const world = uniform(new THREE.Matrix4()), inverse = uniform(new THREE.Matrix4()), haze = uniform(1), murk = uniform(0), fog = uniform(new THREE.Color()), veil = uniform(0), inverseWorld = uniform(new THREE.Matrix4()), project = uniform(new THREE.Matrix4())
@@ -59,7 +61,7 @@ export function buildPost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, ca
     const clear = sky(level), glow = mix(clear, vec3(clear.dot(vec3(0.25, 0.55, 0.2))).mul(vec3(0.97, 1, 1.06)), 0.45).mul(0.92).add(light.sunColor.mul(ahead.pow(6).mul(0.035).add(ahead.pow(40).mul(0.05))))
     const n = world.mul(vec4(normal.sample(uv()).xyz, 0)).xyz.normalize().toVar(), matt = T.step(0.3, albedo.a), place = light.eye.add(w), seen = lit.mul(mix(1, under(place), matt)).toVar()
     // the lamps of the cars, laid over everything they reach
-    If(light.night.greaterThan(0.3).and(d.greaterThan(0)), () => {
+    If(light.night.greaterThan(0.3).and(some(d)), () => {
       const glow = vec3(0).toVar()
       for (const { a, b } of LAMPS) {
         const to = a.xyz.sub(place), l2 = to.dot(to).add(0.6), l = to.div(l2.sqrt()), c = l.negate().dot(b.xyz), cut = smoothstep(0.05, -0.005, l.negate().y.sub(b.y)).mul(0.88).add(0.12)
@@ -75,7 +77,7 @@ export function buildPost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, ca
     If(FLASH.w.greaterThan(0.01).and(far.lessThan(40)), () => { const to = FLASH.xyz.sub(place), l2 = to.dot(to).add(0.12); seen.addAssign(HUE.mul(FLASH.w).div(l2).mul(n.dot(to.div(l2.sqrt())).max(0).mul(0.8).add(0.2)).mul(albedo.rgb.max(0.02))) })
     // standing water mirrors what is on the screen, and the surroundings where the screen ends
     const soak = albedo.a.oneMinus().mul(2).mul(matt).toVar()
-    If(soak.greaterThan(0.04).and(far.lessThan(160)).and(d.greaterThan(0)), () => {
+    If(soak.greaterThan(0.04).and(far.lessThan(160)).and(some(d)), () => {
       const shake = rand(uv().add(time.fract())).sub(0.5), rough = soak.oneMinus().mul(0.10).add(0.012), m = mix(n, vec3(0, 1, 0), soak.mul(0.55).add(0.4)).add(vec3(shake.mul(rough), 0, rand(uv().add(time.fract().add(0.37))).sub(0.5).mul(rough))).normalize(), out = dir.reflect(m).toVar()
       out.y.assign(out.y.abs().max(0.01))
       const step = inverseWorld.mul(vec4(out, 0)).xyz.toVar(), t = far.mul(0.012).add(0.12).toVar(), found = vec3(0).toVar(), hit = float(0).toVar()
@@ -94,7 +96,7 @@ export function buildPost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, ca
     // in the morning thin mist lies over the lake and drifts to the shore
     const through = float(1).toVar()
     If(veil.greaterThan(0.01), () => {
-      const HIGH = 24, dy = select(dir.y.abs().lessThan(0.0004), float(0.0004), dir.y), t1 = light.eye.y.negate().sub(2).div(dy), t2 = float(HIGH).sub(light.eye.y).div(dy), from = t1.min(t2).max(0).toVar(), to = t1.max(t2).min(d.lessThanEqual(0).select(2400, far.min(2400))).toVar()
+      const HIGH = 24, dy = select(dir.y.abs().lessThan(0.0004), float(0.0004), dir.y), t1 = light.eye.y.negate().sub(2).div(dy), t2 = float(HIGH).sub(light.eye.y).div(dy), from = t1.min(t2).max(0).toVar(), to = t1.max(t2).min(none(d).select(2400, far.min(2400))).toVar()
       If(to.greaterThan(from), () => {
         const sum = float(0).toVar(), shake = rand(uv().add(time.fract().add(0.61))), N0 = 9
         Loop(N0, ({ i }: { i: N }) => {
@@ -108,7 +110,7 @@ export function buildPost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, ca
     })
     const milk = light.sky.mul(0.30).add(light.sunColor.mul(ahead.pow(3).mul(0.10).add(ahead.pow(24).mul(0.16)).add(0.028)))
     c.assign(c.mul(through).add(milk.mul(through.oneMinus())))
-    return vec4(mix(d.lessThanEqual(0).select(beauty.rgb.mul(through).add(milk.mul(through.oneMinus())), c), grey, d.lessThanEqual(0).select(murk.mul(95).min(1).mul(smoothstep(0.75, 0.0, dir.y).mul(0.9).add(murk.mul(80).min(0.98))).min(1), mist)).min(60), 1)
+    return vec4(mix(none(d).select(beauty.rgb.mul(through).add(milk.mul(through.oneMinus())), c), grey, none(d).select(murk.mul(95).min(1).mul(smoothstep(0.75, 0.0, dir.y).mul(0.9).add(murk.mul(80).min(0.98))).min(1), mist)).min(60), 1)
   })()
   const low = rtt(air, null, null, { resolutionScale: scale })
   const sharp: N = taa ? taau(low, depth, speed, camera) : low
@@ -127,7 +129,7 @@ export function buildPost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, ca
       const m = mid.sub(way.mul(mid.dot(way))), a = TAIL.c.sub(way.mul(TAIL.c.dot(way))), s = m.dot(a).negate().div(a.dot(a).max(1e-4)).clamp(-0.52, 0.52), d2 = m.add(a.mul(s)).toVar(), r2 = d2.dot(d2)
       // hidden behind something, it does not glow
       const open = float(0).toVar()
-      for (const x of [-0.4, 0, 0.4]) { const p = inverseWorld.mul(vec4(mid.add(TAIL.c.mul(x)), 0)).xyz, e = project.mul(vec4(p, 1)), g = e.xy.div(e.w).mul(vec2(0.5, -0.5)).add(0.5), z = depth.sample(g).level(0).r; open.addAssign(z.lessThanEqual(0).select(1, smoothstep(-0.9, -0.5, getViewPosition(g, z, inverse).length().sub(p.length()))).div(3)) }
+      for (const x of [-0.4, 0, 0.4]) { const p = inverseWorld.mul(vec4(mid.add(TAIL.c.mul(x)), 0)).xyz, e = project.mul(vec4(p, 1)), g = e.xy.div(e.w).mul(vec2(0.5, -0.5)).add(0.5), z = depth.sample(g).level(0).r; open.addAssign(none(z).select(1, smoothstep(-0.9, -0.5, getViewPosition(g, z, inverse).length().sub(p.length()))).div(3)) }
       const k = TAIL.a.w.mul(facing).mul(open)
       sum.assign(vec3(1, 0.012, 0.006).mul(exp(r2.mul(-420)).mul(0.03).add(exp(r2.mul(-34)).mul(0.008)).add(float(0.006).div(r2.mul(14).add(1).pow(1.6)))).mul(k))
     })
@@ -140,7 +142,7 @@ export function buildPost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, ca
     const c = one.add((shine as N).sample(q).rgb.mul(0.16)).mul(exposure).mul(wet.z).toVar()
     // whatever floats in the air was drawn on its own sheet
     { const l = floating.sample(q); c.assign(c.mul(l.a.oneMinus()).add(l.rgb.mul(exposure))) }
-    { const ray = getViewPosition(q, float(0.5), inverse), z0 = depth.sample(q).level(0).r; c.addAssign(fire(world.mul(vec4(ray, 0)).xyz.normalize(), z0.greaterThan(0).select(getViewPosition(q, z0, inverse).length(), 9999))) }
+    { const ray = getViewPosition(q, float(0.5), inverse), z0 = depth.sample(q).level(0).r; c.addAssign(fire(world.mul(vec4(ray, 0)).xyz.normalize(), some(z0).select(getViewPosition(q, z0, inverse).length(), 9999))) }
     c.addAssign(halo(q).mul(exposure))
     const v = smoothstep(1.1, 0.25, here.sub(0.5).length()).mul(0.22).add(0.78)
     return vec4(c.mul(v), 1)

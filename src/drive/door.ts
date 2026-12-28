@@ -5,10 +5,10 @@ const KEY = 'spec'
 
 export function openGame(spec: Spec) {
   try { sessionStorage.setItem(KEY, JSON.stringify(spec)) } catch { /* the colours still travel in the address */ }
-  // the new map needs a recent browser, on a computer or a phone; older ones, and phones with very little memory, get the island
-  const { gpu, deviceMemory = 8 } = navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown> }; deviceMemory?: number }
-  const page = gpu && deviceMemory >= 3 ? Promise.race([gpu.requestAdapter().then((a) => (a ? 'hyper' : 'drive'), () => 'drive'), new Promise<string>((ok) => setTimeout(() => ok('hyper'), 1500))]) : Promise.resolve('drive')
-  const go = async () => { location.href = `./${await page}.html?${new URLSearchParams(spec)}` }
+  // the driving simulator draws with WebGPU or, where the browser holds that back, with WebGL 2; only browsers with neither, and phones with very little memory, get the island
+  const { gpu, deviceMemory = 8 } = navigator as unknown as { gpu?: unknown; deviceMemory?: number }
+  const page = deviceMemory >= 3 && (gpu || document.createElement('canvas').getContext('webgl2')) ? 'hyper' : 'drive'
+  const go = () => { location.href = `./${page}.html?${new URLSearchParams(spec)}` }
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return go()
   const veil = document.createElement('div')
   veil.style.cssText = 'position:fixed;inset:0;z-index:99;background:#15171a'

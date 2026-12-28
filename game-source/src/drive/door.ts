@@ -5,10 +5,13 @@ const KEY = 'spec'
 
 export function openGame(spec: Spec) {
   try { sessionStorage.setItem(KEY, JSON.stringify(spec)) } catch { /* the colours still travel in the address */ }
-  const go = () => { location.href = `./drive.html?${new URLSearchParams(spec)}` }
+  // the driving simulator draws with WebGPU or, where the browser holds that back, with WebGL 2; only browsers with neither, and phones with very little memory, get the island
+  const { gpu, deviceMemory = 8 } = navigator as unknown as { gpu?: unknown; deviceMemory?: number }
+  const page = deviceMemory >= 3 && (gpu || document.createElement('canvas').getContext('webgl2')) ? 'hyper' : 'drive'
+  const go = () => { location.href = `./${page}.html?${new URLSearchParams(spec)}` }
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return go()
   const veil = document.createElement('div')
-  veil.style.cssText = 'position:fixed;inset:0;z-index:99;background:#c9d8e4'
+  veil.style.cssText = 'position:fixed;inset:0;z-index:99;background:#15171a'
   document.body.append(veil)
   veil.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: 'ease-in' })
   setTimeout(go, 460) // not tied to the fade, which a browser may hold back

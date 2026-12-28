@@ -46,7 +46,7 @@ export function buildGrass() {
       const tall = mix(mix(0.50, 0.37, damp), 0.13, smoothstep(2.6, 0.4, road)).mul(n.y.mul(0.9).add(0.4)).mul(smoothstep(0.28, 0.72, n2.y).mul(0.85).add(0.3)).mul(h3.mul(h3).mul(0.95).add(0.55)).mul(grow).mul(ring)
       return { h1, h2, h3, p, land, n, damp, tall }
     }
-    const { h1, h2, h3, p, land, n, damp, tall } = grown(thin(g, o.n * o.n, (i) => { const q = grown(i); return q.tall.greaterThan(0.02).and(inView(q.p.x, q.land.x.add(0.4), q.p.y, o.cell + 0.6)) }))
+    const { h1, h2, h3, p, land, n, damp, tall } = grown(thin(g, o, (i) => { const q = grown(i); return q.tall.greaterThan(0.02).and(inView(q.p.x, q.land.x.add(0.4), q.p.y, o.cell + 0.6)) }))
     const b = attribute('aBlade', 'vec3'), v = T.positionGeometry, a = h2.mul(6.283), cs = cos(a), sn = sin(a)
     const gust = noise(p.div(61).sub(light.time.mul(vec2(0.085, 0.045)))).level(0).x.mul(0.6).add(noise(p.div(19).sub(light.time.mul(vec2(0.21, 0.11)))).level(0).y.mul(0.4)).sub(0.28).max(0).mul(1.5).toVar(), bend = sin(light.time.mul(2.3).add(p.x.mul(0.6)).add(h1.mul(4))).mul(0.12).add(gust.mul(0.85)).mul(light.wind).mul(b.x.mul(b.x)).mul(tall)
     // where the car went, the blades lie flat, most of them the same way

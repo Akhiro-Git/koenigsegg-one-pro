@@ -8,7 +8,7 @@ import { burn, crackle } from './flame'
 import type { buildStage } from './stage'
 import { view } from '../drive/view'
 import { makeCar } from '../sim/chassis'
-import { light } from './kit'
+import { drawn, light } from './kit'
 import { wetLens } from './lens'
 import { climb, ground, height, marks, shore } from './world'
 
@@ -42,8 +42,8 @@ Object.assign(window, {
 // for tests on machines that cannot show the canvas: draws into memory and gives the picture back
 Object.assign(window, {
   async grab(frames: number, dt = 1 / 60) {
-    const s = (window as unknown as { stage: Awaited<ReturnType<typeof buildStage>> }).stage, w = innerWidth, h = innerHeight, rt = new THREE.RenderTarget(w, h, { depthBuffer: false }), dev = (s.renderer.backend as unknown as { device: GPUDevice }).device
-    for (let i = 0; i < frames; i++) { s.renderer.setRenderTarget(rt); (s.renderer as unknown as { _nodes: { nodeFrame: { update(): void } } })._nodes.nodeFrame.update(); s.draw(10 + i * dt); await dev.queue.onSubmittedWorkDone() }
+    const s = (window as unknown as { stage: Awaited<ReturnType<typeof buildStage>> }).stage, w = innerWidth, h = innerHeight, rt = new THREE.RenderTarget(w, h, { depthBuffer: false })
+    for (let i = 0; i < frames; i++) { s.renderer.setRenderTarget(rt); (s.renderer as unknown as { _nodes: { nodeFrame: { update(): void } } })._nodes.nodeFrame.update(); s.draw(10 + i * dt); await drawn(s.renderer) }
     s.renderer.setRenderTarget(null)
     const d = new Uint8ClampedArray((await s.renderer.readRenderTargetPixelsAsync(rt, 0, 0, w, h)) as unknown as ArrayLike<number>), c = document.createElement('canvas')
     c.width = w; c.height = h

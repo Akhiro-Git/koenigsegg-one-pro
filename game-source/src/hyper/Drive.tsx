@@ -13,7 +13,7 @@ import { Thumbs } from '../sim/Thumbs'
 import { burn, crackle, ignite } from './flame'
 import { inside } from './inside'
 import { Menu, Touch } from './Menu'
-import { BY_HAND, keepLevel, LEVEL, LIGHT, PHONE, type Level } from './level'
+import { BY_HAND, GL, keepLevel, LEVEL, LIGHT, PHONE, type Level } from './level'
 import { P } from './phone'
 import { rolling } from './roll'
 import { buildStage } from './stage'
@@ -28,7 +28,7 @@ const q = new URLSearchParams(location.search), HOLD = q.has('hold')
 const LEVELS: Record<Level, { label: string; scale: number }> = PHONE ? { high: { label: 'High', scale: 0.8 }, medium: { label: 'Medium', scale: 0.62 }, low: { label: 'Low', scale: 0.46 } } : { high: { label: 'High', scale: 0.8 }, medium: { label: 'Medium', scale: 0.65 }, low: { label: 'Low', scale: 0.54 } }
 const lower = (l: Level): Level => (l === 'high' ? 'medium' : 'low'), next = (l: Level): Level => (l === 'low' ? 'high' : lower(l))
 /** On a computer Low has simpler shapes, so the page loads anew to get there or back. The car then stands where it was. */
-const anew = (l: Level) => !PHONE && (l === 'low') !== LIGHT, PLACE = 'hyper-place'
+const anew = (l: Level) => !PHONE && !GL && (l === 'low') !== LIGHT, PLACE = 'hyper-place'
 type Place = { x: number; z: number; yaw: number; air: Air; seat: 'chase' | 'driver' }
 const place = ((): Place | null => { try { const v = sessionStorage.getItem(PLACE); sessionStorage.removeItem(PLACE); return v && !q.has('hold') ? (JSON.parse(v) as Place) : null } catch { return null } })()
 /** A phone that runs out of memory closes the page without a word. The note that loading had begun is then still there the next time. */
@@ -107,7 +107,9 @@ export function Drive() {
     let stop = false, raf = 0, off = () => {}
     buildStage(canvas, (what, done) => setLoad((l) => ({ what, done: Math.max(l.done, done) })), { scale: Number(q.get('scale')) || LEVELS[live.current.level].scale, taa: !q.has('notaa'), gi: P.bounce && !q.has('nogi'), clouds: Number(q.get('clouds')) || undefined, air: live.current.air }).then(async (s) => {
       if (stop) { s.renderer.dispose(); return }
-      if (PHONE) (s.renderer.backend as unknown as { device: GPUDevice }).device.lost.then((why) => { if (stop || why.reason === 'destroyed') return; s.renderer.setAnimationLoop(null); setGoing(false); setFailed('The phone stopped the graphics. Reload the page to drive on.') })
+      const lost = () => { if (stop) return; s.renderer.setAnimationLoop(null); setGoing(false); setFailed(`The ${PHONE ? 'phone' : 'computer'} stopped the graphics, perhaps because the memory ran out. Reload the page to drive on.`) }
+      ;(s.renderer.backend as unknown as { device?: GPUDevice }).device?.lost.then((why) => { if (why.reason !== 'destroyed') lost() })
+      canvas.addEventListener('webglcontextlost', lost)
       stage.current = s; s.car.dress(chosen())
       const fit = () => s.size(innerWidth, innerHeight, Math.min(devicePixelRatio, P.dots))
       fit(); addEventListener('resize', fit)
@@ -149,7 +151,7 @@ export function Drive() {
       })
       setLoad({ what: 'Ready', done: 1 }); setTimeout(() => setReady(true), 350)
       Object.assign(window, { ready: true })
-    }).catch((e: Error) => { note(false); console.error(e); setFailed(e.message === 'no-webgpu' ? (PHONE ? 'This version needs a newer browser: Chrome on a recent Android phone, or Safari on iOS 26 or later.' : 'This version needs a recent Chrome or Edge on a computer with a graphics card.') : 'The road could not be loaded. Reload the page to try again.'); Object.assign(window, { failed: String(e?.stack ?? e) }) })
+    }).catch((e: Error) => { note(false); console.error(e); setFailed(e.message === 'no-webgpu' ? `This browser can’t use the graphics chip: it offers neither WebGPU nor WebGL 2. ${PHONE ? 'Updating Chrome or Safari' : 'Updating the browser, or turning on graphics acceleration in its settings,'} may help.` : `The road could not be loaded. Reload the page to try again. If it happens again, this helps to find out why: ${String(e.message ?? e).slice(0, 140)}`); Object.assign(window, { failed: String(e?.stack ?? e) }) })
     return () => { stop = true; removeEventListener('pagehide', leave); off(); canvas.remove() }
   }, [crashed])
 

@@ -8,7 +8,8 @@ import { gather } from './crowd'
 import { buildEdge } from './edge'
 import { buildFlora } from './flora'
 import { buildGrass } from './grass'
-import { jobs, light, T, track } from './kit'
+import { drawn, jobs, light, T, track } from './kit'
+import { giveUpGpu, GL } from './level'
 import { wetLens } from './lens'
 import { buildLoose } from './loose'
 import { buildPost, FEET, LEFT } from './post'
@@ -32,14 +33,14 @@ import { NET } from './world'
 const pause = () => new Promise<void>((go) => { const t = setTimeout(go, 80); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); go() })) })
 /** `say` hears what is being done and how much of all the loading is finished, from 0 to 1. The shares follow the time each part takes. */
 export async function buildStage(canvas: HTMLCanvasElement, say: (what: string, done: number) => void = () => {}, o: { scale?: number; gi?: boolean; taa?: boolean; shadow?: number; air?: Air; clouds?: number } = {}) {
-  const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' })
-  if (!adapter) throw new Error('no-webgpu')
-  const l = adapter.limits
-  const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, reversedDepthBuffer: true, powerPreference: 'high-performance', requiredLimits: { maxSampledTexturesPerShaderStage: Math.min(P.textures, l.maxSampledTexturesPerShaderStage), ...(PHONE ? {} : { maxBufferSize: l.maxBufferSize, maxStorageBufferBindingSize: l.maxStorageBufferBindingSize }) } } as ConstructorParameters<typeof THREE.WebGPURenderer>[0])
+  if (GL && !document.createElement('canvas').getContext('webgl2')) throw new Error('no-webgpu')
+  const l = GL ? null : (await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }))!.limits
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, reversedDepthBuffer: true, powerPreference: 'high-performance', forceWebGL: GL, ...(l && { requiredLimits: { maxSampledTexturesPerShaderStage: Math.min(P.textures, l.maxSampledTexturesPerShaderStage), ...(PHONE ? {} : { maxBufferSize: l.maxBufferSize, maxStorageBufferBindingSize: l.maxStorageBufferBindingSize }) } }) } as ConstructorParameters<typeof THREE.WebGPURenderer>[0])
   await renderer.init()
+  if (!GL && (renderer.backend as { isWebGLBackend?: boolean }).isWebGLBackend) { if (giveUpGpu()) return new Promise<never>(() => {}); throw new Error('no-webgpu') }
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(48, 1, 0.12, 16000)
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(48, 1, renderer.reversedDepthBuffer ? 0.12 : 0.2, 16000)
   say('Shaping the land', 0.05)
   const { trees } = await survey((k) => say('Shaping the land', 0.05 + 0.07 * k))
   // the ground under the trees is darker, also where no shadow is drawn
@@ -119,7 +120,7 @@ export async function buildStage(canvas: HTMLCanvasElement, say: (what: string, 
       cut = true
       ;(renderer as unknown as { _nodes: { nodeFrame: { update(): void } } })._nodes.nodeFrame.update()
       frame()
-      await (renderer.backend as unknown as { device: GPUDevice }).device.queue.onSubmittedWorkDone()
+      await drawn(renderer)
     }
     for (const q of parts) q.traverse((c) => { if (c.frustumCulled) { loose.push(c); c.frustumCulled = false } })
     for (const q of parts) q.traverse((c) => { const m = (c as THREE.Mesh).material; if (m) for (const k of [m].flat()) all.add(k) })

@@ -3,7 +3,7 @@
  * piece in every picture. The finished sky is a round map that everything reads: the eye, the paint, the lake and the shadows.
  */
 import * as THREE from 'three/webgpu'
-import { light, T, type N } from './kit'
+import { drawn, light, T, type N } from './kit'
 import { P } from './phone'
 import type { Look } from './weather'
 const { struct, outputStruct, Fn, If, Loop, Break, vec2, vec3, vec4, float, uniform, mix, smoothstep, exp, texture, texture3D, uv, positionWorld, interleavedGradientNoise, screenCoordinate, hash } = T
@@ -184,7 +184,7 @@ export function buildClouds(renderer: THREE.WebGPURenderer, size = P.clouds) {
       const g = (l.sky[0] + l.sky[1] + l.sky[2]) / 3 / Math.PI; hazy.value.copy(glow.value).multiplyScalar(0.55).add(new THREE.Color(g, g, g).multiplyScalar(0.6)).add(new THREE.Color(l.sun[0], l.sun[1], l.sun[2]).multiplyScalar(0.028))
       if (!live) return
       pace.set(0, 0, 0); was.copy(cam); begin(cam); aim(); shadeAt.copy(drift); shadeMoved.value.set(0, 0); draw(floor, shade)
-      for (let k = 0; k < ROW * ROW; k++) { draw(quad, maps[w], [(k % ROW) * TILE, Math.floor(k / ROW) * TILE, TILE]); if (k % 32 === 31) await (renderer.backend as unknown as { device: GPUDevice }).device.queue.onSubmittedWorkDone() }
+      for (let k = 0; k < ROW * ROW; k++) { draw(quad, maps[w], [(k % ROW) * TILE, Math.floor(k / ROW) * TILE, TILE]); if (k % 32 === 31) await drawn(renderer) }
       turn(true); tile = 0; blend.value = 0; link(); this.move(cam)
     },
     move(cam: THREE.Vector3) {

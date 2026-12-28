@@ -10,6 +10,16 @@ export const T = TSL as unknown as Record<string, N>
 const { uniform, vec2, vec3, vec4, float, positionWorld, mrt, cameraViewMatrix, texture } = T
 
 export const BASE = P.base
+/** Waits until the graphics card has done all that it was told. */
+export async function drawn(renderer: THREE.WebGPURenderer) {
+  const { device, gl } = renderer.backend as unknown as { device?: GPUDevice; gl?: WebGL2RenderingContext }
+  if (device) return device.queue.onSubmittedWorkDone()
+  const mark = gl?.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+  if (!gl || !mark) return
+  gl.flush()
+  while (gl.clientWaitSync(mark, 0, 0) === gl.TIMEOUT_EXPIRED && !gl.isContextLost()) await new Promise((go) => setTimeout(go, 2))
+  gl.deleteSync(mark)
+}
 export const light = {
   sun: uniform(new THREE.Vector3(0, 1, 0)), sunColor: uniform(new THREE.Color(1, 1, 1)), sky: uniform(new THREE.Color(1, 1, 1)),
   time: uniform(0), wind: uniform(1), eye: uniform(new THREE.Vector3()), wet: uniform(0), snow: uniform(0), night: uniform(0),

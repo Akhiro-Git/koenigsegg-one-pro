@@ -49,10 +49,10 @@ export function buildLoose() {
   burst.frustumCulled = false; burst.visible = false; scene.add(burst)
 
   /** Builds the materials. They need the depth of the world, so that things vanish softly behind it. */
-  const link = (map: THREE.Texture) => {
+  const link = (map: THREE.Texture, none: (d: N) => N) => {
     depth.value = map
     // how far the world is behind this dot
-    const behind = () => { const d = texture(map, screenUV).level(0).r; return d.greaterThan(0).select(getViewPosition(screenUV, d, inverse).z.negate(), 99999).sub(positionView.z.negate()) }
+    const behind = () => { const d = texture(map, screenUV).level(0).r; return none(d).select(99999, getViewPosition(screenUV, d, inverse).z.negate()).sub(positionView.z.negate()) }
     const right = vec3(cameraViewMatrix[0].x, cameraViewMatrix[1].x, cameraViewMatrix[2].x), up = vec3(cameraViewMatrix[0].y, cameraViewMatrix[1].y, cameraViewMatrix[2].y)
     {
       const A = attribute('iA', 'vec4'), B = attribute('iB', 'vec4'), C = attribute('iC', 'vec4'), m = new THREE.NodeMaterial(), kind = C.x, spin = C.y, c = cos(spin), s = sin(spin), p = positionGeometry.xy

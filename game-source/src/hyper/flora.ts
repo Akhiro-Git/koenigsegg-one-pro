@@ -54,7 +54,7 @@ function buildFlowers(group: THREE.Group) {
       const ring = smoothstep(o.from - (o.from ? 4 : 1), o.from, far).mul(smoothstep(o.to, o.to * 0.8, far)), here = step(h[2], many.mul(0.6)).mul(ring).mul(light.snow.oneMinus()).toVar()
       return { p, h, land, n3, here }
     }
-    const { p, h, land, n3, here } = grown(thin(g, o.n * o.n, (i) => { const q = grown(i); return q.here.greaterThan(0.01).and(inView(q.p.x, q.land.x.add(0.4), q.p.y, 1)) }))
+    const { p, h, land, n3, here } = grown(thin(g, o, (i) => { const q = grown(i); return q.here.greaterThan(0.01).and(inView(q.p.x, q.land.x.add(0.4), q.p.y, 1)) }))
     // one or two kinds in each drift
     const pick = n3.x.mul(1.9).sub(0.45).add(h[3].sub(0.5).mul(0.34)).clamp(0, 0.999).mul(KINDS.length).floor(), of = (f: (k: (typeof KINDS)[number]) => N) => KINDS.slice(1).reduce((all: N, k, i) => select(pick.greaterThan(i + 0.5), f(k), all), f(KINDS[0])) as N
     const s1 = of((k) => T.vec4(k.long, k.wide, k.up, k.high)).toVar(), heart = of((k) => float(k.mid)), size = float(o.big).mul(h[3].mul(0.35).add(0.85))
@@ -95,7 +95,7 @@ function buildLeaves(group: THREE.Group) {
       const here = step(h[2], many).mul(smoothstep(o.from - (o.from ? 3 : 1), o.from, far)).mul(smoothstep(o.to, o.to * 0.82, far)).mul(light.snow.oneMinus()).toVar()
       return { p, h, land, tar, here }
     }
-    const { p, h, land, tar, here } = grown(thin(g, o.n * o.n, (i) => { const q = grown(i); return q.here.greaterThan(0.01).and(inView(q.p.x, q.land.x, q.p.y, 0.3)) }))
+    const { p, h, land, tar, here } = grown(thin(g, o, (i) => { const q = grown(i); return q.here.greaterThan(0.01).and(inView(q.p.x, q.land.x, q.p.y, 0.3)) }))
     const v = T.positionGeometry, a = h[1].mul(41), cs = cos(a), sn = sin(a), size = h[3].mul(0.026).add(0.030).mul(o.big).mul(here), curl = h[0].mul(0.55).add(0.08).mul(light.wet.mul(-0.7).add(1)), tip = vec2(h[3].sub(0.5), h[2].mul(9).fract().sub(0.5)).mul(0.5).mul(tar.mul(-0.6).add(1))
     const lx = v.x.mul(0.78), y = lx.mul(lx).mul(curl).add(v.z.mul(v.z).mul(curl).mul(0.5)).add(lx.mul(tip.x)).add(v.z.mul(tip.y)).add(0.22)
     m.positionNode = vec3(p.x.add(lx.mul(cs).add(v.z.mul(sn)).mul(size)), land.x.add(tar.mul(0.012)).add(y.mul(size)).add(tar.oneMinus().mul(h[3]).mul(0.05)).sub(here.greaterThan(0.01).select(0, 3)), p.y.add(v.z.mul(cs).sub(lx.mul(sn)).mul(size)))

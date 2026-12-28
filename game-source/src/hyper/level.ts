@@ -2,6 +2,11 @@
 const q = new URLSearchParams(location.search)
 /** `?phone` and `?computer` choose one by hand. */
 export const PHONE = q.has('phone') || (!q.has('computer') && matchMedia('(pointer: coarse)').matches)
+const FAILED = 'simulator-webgl', failed = () => { try { return sessionStorage.getItem(FAILED) === '1' } catch { return false } }, gpu = async () => { try { return (await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' })) ?? null } catch { return null } }
+/** Many phones have a new browser and still no WebGPU, because the browser doesn't trust the driver of their graphics chip. They, and older computers, get the simpler shapes drawn with WebGL 2. `?webgl` tries that out. */
+export const GL = q.has('webgl') || failed() || !(await gpu())
+/** WebGPU was offered but did not start: from now on this tab uses WebGL. */
+export const giveUpGpu = () => { try { sessionStorage.setItem(FAILED, '1') } catch { return false } location.reload(); return true }
 export type Level = 'high' | 'medium' | 'low'
 const KEY = PHONE ? 'phone-graphics' : 'hyper-graphics', known = (v: string | null | undefined): v is Level => v === 'high' || v === 'medium' || v === 'low'
 const read = (key: string) => { try { return localStorage.getItem(key) } catch { return null } }
@@ -36,8 +41,8 @@ async function power(adapter: GPUAdapter) {
 }
 async function tryOut(): Promise<Level> {
   try {
-    const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' })
-    if (!adapter) return 'high'
+    const adapter = GL ? null : await gpu()
+    if (!adapter) return 'low'
     const { vendor, architecture } = adapter.info, plain = (adapter.info as { isFallbackAdapter?: boolean }).isFallbackAdapter || architecture === 'swiftshader'
     // what is built into Intel's processors has little memory speed, whatever its sums say
     if (plain || (vendor === 'intel' && !architecture.endsWith('hpg'))) return 'low'
@@ -53,4 +58,4 @@ export const BY_HAND = known(asked) || (known(had?.[0]) && had?.[1] === 'hand') 
 export const LEVEL: Level = known(asked) ? asked : known(had?.[0]) ? (had![0] as Level) : known(before) ? before : PHONE ? 'medium' : await tryOut()
 if (!known(asked) && !had) keepLevel(LEVEL, BY_HAND)
 /** Phones, and computers on Low, load smaller pictures and simpler shapes. */
-export const LIGHT = PHONE || LEVEL === 'low'
+export const LIGHT = PHONE || GL || LEVEL === 'low'
