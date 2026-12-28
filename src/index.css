@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import 'lenis/dist/lenis.css';
+@source not '../game-source';
 @theme {
   --color-ink: #111214;
   --color-paper: #f4f4f5;

@@ -27,6 +27,7 @@ You need [Node.js](https://nodejs.org) 22 or newer. On Windows, double-click `st
 | `src/scene` | Studio lighting, floor and camera |
 | `src/car` | The car, with live paint, accent and wheel colours |
 | `public/hyper.html`, `public/real`, `public/hyper` | The driving game that **Drive this car** opens: a lake, a mountain pass and real light. It is already built, and needs a recent browser on a computer or a phone. Phones and weaker computers get lighter pictures and shapes from `public/hyper/phone` |
+| `game-source` | The readable source of that driving game. It has its own `package.json`, because it uses a newer three.js |
 | `src/drive` | The game from before, an open island. Older browsers, and phones with very little memory, still get this one |
 | `src/sim`, `sim.html` | A city and coast driving simulator, on its own page, with [its credits](public/sim/CREDITS.md) |
 | `src/lib` | Sound and smooth scrolling |
