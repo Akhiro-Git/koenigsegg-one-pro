@@ -6,7 +6,10 @@ import { P } from './phone'
 // The shading language is typed very strictly, which gets in the way of long formulas.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type N = any
-export const T = TSL as unknown as Record<string, N>
+const all = TSL as unknown as Record<string, N>
+/** A value that changes over time is kept once for everything in a picture, and not once for each thing in it. A value that differs from
+ *  one thing to the next has to say so with `T.each`. */
+export const T: Record<string, N> = { ...all, uniform: (...a: unknown[]) => all.uniform(...a).setGroup(all.renderGroup), each: all.uniform }
 const { uniform, vec2, vec3, vec4, float, positionWorld, mrt, cameraViewMatrix, texture } = T
 
 export const BASE = P.base

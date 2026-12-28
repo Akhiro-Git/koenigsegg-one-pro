@@ -1,5 +1,5 @@
 /** The slow sums about the land, cut into strips of rows, so that several processor cores can share them. */
-import { bare, flat, flats, HALF, height, landAt, lush, marks, NET, onRoad, ramp, SHOP, steep, VERGE, woods, landNet } from './world'
+import { bare, flat, flats, HALF, height, inShop, landAt, lush, marks, NET, onRoad, ramp, SHOP, steep, VERGE, woods, landNet } from './world'
 
 /** A height every metre, for the graphics card. */
 export const FINE = { w: 1804, h: 1704, x0: NET.x0, z0: NET.z0 }
@@ -31,6 +31,7 @@ export function fineRows(from: number, to: number) {
     }
   }
   // no grass on the tracks and the level places
+  const hall = (x: number, z: number) => { const [a, b] = inShop(x, z); return Math.abs(a) < SHOP.wide / 2 + 0.8 && Math.abs(b) < SHOP.long / 2 + 1 }
   const done = new Uint8Array(w * (to - from))
   for (const f of flats) for (let a = -Math.ceil(f.half + 9); a <= f.half + 9; a++) for (let b = -Math.ceil(f.half + 9); b <= f.half + 9; b++) {
     const i = Math.round(f.x + a - x0), j = Math.round(f.z + b - z0), n = (j - from) * w + i
@@ -38,7 +39,7 @@ export function fineRows(from: number, to: number) {
     done[n] = 1
     const q = flat(i + x0, j + z0), c = onRoad(i + x0, j + z0), o = bare(i + x0, j + z0) ?? 30
     if (!q || q.d > 9 || (c && c.far < HALF + 0.4)) continue
-    d[n * 2] = height(i + x0, j + z0); d[n * 2 + 1] = Math.min(c ? c.far : 30, HALF + Math.max(o < -0.8 && Math.abs(i + x0 - SHOP.x) < 6 && Math.abs(j + z0 - SHOP.z) < 9 ? -1 : 0, o + 0.2))
+    d[n * 2] = height(i + x0, j + z0); d[n * 2 + 1] = Math.min(c ? c.far : 30, HALF + Math.max(o < -0.8 && hall(i + x0, j + z0) ? -1 : 0, o + 0.2))
   }
   return d
 }

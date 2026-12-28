@@ -13,6 +13,7 @@ import { chains } from './chains'
 import { join } from './merge'
 import { BODY, FINISH, METAL, STRIPES, TRIM, type Look } from './look'
 import { madeRims, type Rim } from './rims'
+import { fitTyre, rubber } from './tyres'
 import { whirl } from './whirl'
 const { attribute, uniform, varying, vec2, vec3, vec4, float, texture, uv, positionGeometry, normalGeometry, mix, smoothstep, step, select, sin, cos, transformNormalToView, dot, exp, normalView, positionViewDirection, positionPrevious, interleavedGradientNoise, screenCoordinate, Fn } = T
 
@@ -67,9 +68,11 @@ export async function buildCar() {
     if (part === 'Body') { c = mix(c, u.paint, mask.r); metal = mix(metal, u.metal, mask.r); rough = mix(rough, u.rough, mask.r) }
     if (part === 'Rims') { c = u.wheel.mul(map.r.mul(4).add(0.7)); metal = float(1); rough = float(0.32) }
     c = mix(c, u.accent, mask.g)
+    let relief: N
     if (part === 'Tyre') {
       // a thin line on the side of the rubber
       const hub = select(at.z.greaterThan(0), u.axles.yx, u.axles.wz), r = at.yz.sub(hub).length(), top = select(at.z.greaterThan(0), radius[0], radius[1])
+      const w = rubber(at.yz.sub(hub), at.x, face, select(at.z.greaterThan(0), vec2(0.765, 1.035), vec2(0.735, 1.04)), top, varying(dot(which, u.whirl))); c = w.color; rough = w.rough; metal = float(0); relief = w.normal
       const on = smoothstep(0.004, 0.002, r.sub(top.mul(0.885)).abs().sub(0.0045)).mul(smoothstep(0.55, 0.8, face.normalize().x.abs())).mul(u.lined); c = mix(c, u.stripe, on)
     }
     if (coated) {
@@ -78,6 +81,7 @@ export async function buildCar() {
     let shade: N = open
     if (INSIDE.includes(part)) shade = mix(0.35, 1, open)
     if (part !== 'Body') shade = shade.mul(mix(0.35, 1, smoothstep(0.12, 0.42, at.y)))
+    if (part === 'Tyre') shade = shade.max(0.5)
     const room = cabin(at); shade = mix(shade, shade.max(room.light), room.in)
     m.aoNode = shade
     m.colorNode = c.mul(mix(0.45, 1, shade)).mul(room.in.mul(1.6).add(1)).add(room.in.mul(0.022)); m.roughnessNode = rough; m.metalnessNode = metal
@@ -101,6 +105,7 @@ export async function buildCar() {
       m.positionNode = Fn(() => { positionPrevious.assign(pose(part === 'Rims' ? u.spin0 : u.spin, u.turn0, u.travel0)); return pose(u.spin, u.turn, u.travel) })()
       const steer = select(front, dot(which.xy, u.turn), 0.0), n1 = rolls ? roll(normalGeometry, dot(which, u.spin)) : normalGeometry
       m.normalNode = transformNormalToView(varying(select(front, swing(n1, steer), n1))).normalize()
+      if (relief) { const spin = varying(dot(which, u.spin)), n2 = roll(relief, spin); m.normalNode = transformNormalToView(select(at.z.greaterThan(0), swing(n2, varying(steer)), n2)).normalize() }
       if (part === 'Rims') {
         const [fz, fy, rz, ry] = u.axles.value.toArray(), q = g.getAttribute('position'), far = [0, 0]
         for (let i = 0; i < q.count; i++) { const f = q.getZ(i) > 0 ? 0 : 1; far[f] = Math.max(far[f], Math.hypot(q.getY(i) - [fy, ry][f], q.getZ(i) - [fz, rz][f])) }
@@ -124,7 +129,7 @@ export async function buildCar() {
       }
       if (part === 'Tyre') {
         const s = new THREE.MeshPhysicalNodeMaterial({ color: '#b9bcc0', metalness: 1, roughness: 0.34 })
-        s.name = 'Chains'; s.positionNode = m.positionNode; s.normalNode = m.normalNode
+        s.name = 'Chains'; s.positionNode = m.positionNode; s.normalNode = transformNormalToView(varying(select(front, swing(n1, steer), n1))).normalize()
         const hide = attribute('aOut', 'vec3').mul(u.chain.oneMinus().mul(-0.022)), low = (spin: N, turn: N, travel: N) => { const steer = select(front, dot(which.xy, turn), 0.0), a = roll(P.add(hide).sub(axis), dot(which, spin)).add(axis); return select(front, swing(a.sub(pivot), steer).add(pivot), a).add(vec3(0, dot(which, travel), 0)) }
         s.positionNode = Fn(() => { positionPrevious.assign(low(u.spin, u.turn0, u.travel0)); return low(u.spin, u.turn, u.travel) })()
         // turning fast, the net is only a shimmer over the rubber
@@ -165,6 +170,7 @@ export async function buildCar() {
   car.add(wing as unknown as THREE.Object3D)
   return {
     group: car, light: u, wing: (k: number) => tiltWing(wing, k),
+    tyre: fitTyre,
     /** Puts on what was chosen in the workshop. */
     dress(s: Look) {
       const f = FINISH[s.finish]; u.metal.value = f.metal; u.rough.value = f.rough; u.coat.value = f.coat

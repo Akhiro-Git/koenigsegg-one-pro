@@ -6,7 +6,7 @@ import { T, type N } from './kit'
 import { P, shapes as fetchShapes } from './phone'
 import { around, polished } from './probe'
 import { COUNT, dice, HALF, LONG, marks, road, STEP } from './world'
-const { attribute, uniform, varying, vec3, mix, smoothstep, abs, dot, normalView, positionViewDirection } = T
+const { attribute, varying, vec3, mix, smoothstep, abs, dot, normalView, positionViewDirection } = T
 
 /** What the two cars in a collision weigh, and how hard they are to turn: ours, then theirs. */
 const MASS = 1440, SPIN = 1950, WEIGHT = 1750, TURN = 2600
@@ -34,7 +34,7 @@ export async function buildTraffic() {
     g.setIndex(new THREE.BufferAttribute(new Uint32Array(raw, from + q.i[0], q.i[1]), 1)); g.computeBoundingSphere()
     return g
   }
-  const own = (key: string, v: N) => uniform(v).onObjectUpdate(({ object }: N, self: N) => { const x = object.userData[key]; if (typeof x === 'number') self.value = x; else if (x) self.value.copy(x) })
+  const own = (key: string, v: N) => T.each(v).onObjectUpdate(({ object }: N, self: N) => { const x = object.userData[key]; if (typeof x === 'number') self.value = x; else if (x) self.value.copy(x) })
   const paint = own('paint', new THREE.Color()), brake = own('brake', 0), lamps = own('lamps', 1), rim = own('rim', 1)
   const tone = varying(attribute('aTone', 'vec4')), kind = varying(attribute('aKind', 'vec4')), type = kind.z.mul(255 / 50), is = (k: number) => smoothstep(0.5, 0.3, abs(type.sub(k)))
   const body = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide }), p1 = is(1), base = tone.rgb.mul(tone.rgb)

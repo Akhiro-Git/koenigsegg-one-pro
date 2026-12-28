@@ -30,7 +30,7 @@ export function buildLoose() {
   solid.frustumCulled = false; scene.add(solid)
 
   /** 0 under the roof of the workshop, where nothing falls. */
-  const open = (w: N) => T.step(0, max(abs(w.x.sub(SHOP.x)).sub(SHOP.wide / 2 + 0.3), abs(w.z.sub(SHOP.z)).sub(SHOP.long / 2 + 1.4)).max(w.y.sub(SHOP.y + SHOP.high)))
+  const open = (w: N) => { const s = Math.sin(SHOP.yaw), c = Math.cos(SHOP.yaw), x = w.x.sub(SHOP.x), z = w.z.sub(SHOP.z); return T.step(0, max(abs(x.mul(c).sub(z.mul(s))).sub(SHOP.wide / 2 + 0.2), abs(x.mul(s).add(z.mul(c))).sub(SHOP.long / 2 + 0.4)).max(w.y.sub(SHOP.y + SHOP.high))) }
   // ---- rain and snow fill a box that moves with the camera
   const FALL = [
     { count: 2600, box: [15, 10, 15], wide: 0.0015, blur: 0.018, sway: 0, seed: 11, kind: 0, thick: 0.42 },

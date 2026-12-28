@@ -3,13 +3,14 @@ import * as THREE from 'three/webgpu'
 import { light, still, T } from './kit'
 import { glow } from './lamps'
 import { Bag, hold, move, plain, turn } from './places'
-import { CHURCH, dice, height, HOMES } from './world'
+import { CHURCH, dice, height, HOMES, VILLAGE } from './world'
 const { attribute, vec3, smoothstep, uv, step, mix } = T
 
 type C = [number, number, number]
 const WALLS: C[] = [[0.68, 0.66, 0.6], [0.66, 0.6, 0.48], [0.62, 0.5, 0.4], [0.7, 0.68, 0.64]], WOODS: C[] = [[0.17, 0.085, 0.045], [0.25, 0.14, 0.07], [0.11, 0.065, 0.045]], ROOFS: C[] = [[0.12, 0.06, 0.045], [0.085, 0.08, 0.08], [0.16, 0.075, 0.05]], TRIM: C = [0.6, 0.57, 0.5]
 
 export function buildVillage() {
+  if (!VILLAGE) return { group: new THREE.Group(), update() {} }
   const group = new THREE.Group(), walls = plain(0.82), sets: THREE.Group[] = []
   // a window: a cross of white bars, dark glass, and at night a warm room behind most of them
   const pane = new THREE.MeshStandardNodeMaterial({ metalness: 0, roughness: 0.08 }), id = attribute('aTint', 'vec3'), u = uv(), bars = step(0.46, u.x.sub(0.5).abs()).max(step(0.46, u.y.sub(0.5).abs())).max(step(u.x.sub(0.5).abs(), 0.03)).max(step(u.y.sub(0.62).abs(), 0.025))

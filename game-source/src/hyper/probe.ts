@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu'
 import { coverOn, lake } from './earth'
 import { light, noise, snowed, T, type N } from './kit'
+import { rest } from './calm'
 import { join, squares } from './merge'
 import { P } from './phone'
 import { HALF, LAKE } from './world'
@@ -37,7 +38,7 @@ export function buildProbe(renderer: THREE.WebGPURenderer, o: { earth: THREE.Obj
   const n = normalWorldGeometry, lit = (c: N, shade: N) => snowed(c, n.y, float(0.6), 0.9).mul(light.sunColor.mul(n.dot(light.sun).max(0)).mul(shade).add(light.sky.mul(n.y.mul(0.4).add(0.6)))).div(Math.PI)
   const p = positionWorld.xz, map = coverOn(p), n1 = noise(p.div(9)), gap = map.w.mul(1.5).oneMinus().clamp(0, 1), dapple = mix(1, smoothstep(0.35, 0.6, n1.y.add(gap.sub(0.5).mul(0.6))), smoothstep(0, 0.12, map.w))
   // the same land and road as in the picture, in fewer pieces
-  const put = (g: THREE.BufferGeometry, m: THREE.Material) => { const c = new THREE.Mesh(g, m); c.matrixAutoUpdate = false; scene.add(c); return c }
+  const put = (g: THREE.BufferGeometry, m: THREE.Material) => { const c = new THREE.Mesh(g, m); c.matrixAutoUpdate = false; scene.add(c); rest(c); return c }
   const copy = (from: THREE.Object3D, m: THREE.Material, names: string[], only: (o: THREE.Mesh) => boolean) => {
     for (const l of squares((from.children as THREE.Mesh[]).filter((s) => s.isMesh && !(s as THREE.InstancedMesh).isInstancedMesh && only(s)), 520)) put(join(l.map((s) => s.geometry), names), m)
   }
@@ -81,7 +82,7 @@ export function buildProbe(renderer: THREE.WebGPURenderer, o: { earth: THREE.Obj
   dome.frustumCulled = false; dome.renderOrder = 10
   scene.add(dome)
   // the other cars, plainly painted
-  const paint = uniform(new THREE.Color()).onObjectUpdate(({ object }: N, self: N) => { self.value.copy(object.userData.paint) }), body = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), tone = attribute('aTone', 'vec4'), type = attribute('aKind', 'vec4').z.mul(255 / 50)
+  const paint = T.each(new THREE.Color()).onObjectUpdate(({ object }: N, self: N) => { self.value.copy(object.userData.paint) }), body = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), tone = attribute('aTone', 'vec4'), type = attribute('aKind', 'vec4').z.mul(255 / 50)
   body.colorNode = varying(mix(tone.rgb.mul(tone.rgb), paint, smoothstep(0.5, 0.3, abs(type.sub(1))))).mul(light.sunColor.mul(n.dot(light.sun).max(0)).add(light.sky.mul(1.6)).div(Math.PI)).add(vec3(n.y.max(0).mul(0.05)))
   const others = o.cars.map((c) => { const s = new THREE.Mesh(c.m.parts[2].body, body); s.userData.paint = c.data.paint; s.matrixAutoUpdate = false; scene.add(s); return s })
   large.visible = false

@@ -1,9 +1,8 @@
 /** The places along the way: a wooden house by the lake with flowers on its balcony, a jetty with boats, and a stop high on the mountain. */
 import * as THREE from 'three/webgpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { barrier } from './barrier'
 import { BASE, damp, jobs, light, noise, picture, snowed, still, T } from './kit'
-import { COUNT, dice, height, HOUSE, JETTY, landHeight, marks, shore, VIEW, woods } from './world'
+import { COUNT, dice, height, HOUSE, JETTY, landHeight, marks, shore, SHOP, VIEW, VILLAGE, woods } from './world'
 const { attribute, vec2, vec3, vec4, float, texture, positionWorld, normalWorldGeometry, mix, smoothstep, uv, step } = T
 
 type V3 = [number, number, number]
@@ -68,10 +67,24 @@ function house(solid: Solid[]) {
   const g = new THREE.Group(), H = hold(HOUSE, HOUSE.y), I = new M4(), pine = new Bag(5), white = new Bag(6), roof = new Bag(7), glass = new Bag(8), odd = new Bag(9), deck = new Bag(10), r = dice(77)
   // the front looks along +z. White walls below, wood above
   const W = 4.5, F = 3.5, B = -7.5, MID = (F + B) / 2, LONG = F - B, LOW = 2.65, TOP = 5.2, SLOPE = Math.tan(0.39)
-  white.box(I, 0, (LOW - 0.7) / 2, MID, W * 2, LOW + 0.7, LONG, [1, 1, 1], undefined, 1.6)
-  pine.box(I, 0, (LOW + TOP) / 2, MID, W * 2 + 0.24, TOP - LOW, LONG + 0.24, PINE, undefined, 2.6)
-  // a beam of stone colour where the house meets the ground
-  odd.box(I, 0, -0.06, MID, W * 2 + 0.06, 0.62, LONG + 0.06, [0.24, 0.23, 0.215])
+  // the ground floor is the workshop, so the walls stand round an empty room, with a gate at the front and at the back
+  const G = SHOP.gate / 2, GH = SHOP.tall, low = LOW + 0.7, my = (LOW - 0.7) / 2
+  for (const s of [-1, 1]) {
+    white.box(I, s * (W - 0.1), my, MID, 0.2, low, LONG, [1, 1, 1], undefined, 1.6); pine.box(I, s * (W + 0.05), (LOW + TOP) / 2, MID, 0.14, TOP - LOW, LONG + 0.24, PINE, undefined, 2.6)
+    odd.box(I, s * (W - 0.12), -0.06, MID, 0.3, 0.62, LONG + 0.06, [0.24, 0.23, 0.215])
+  }
+  for (const [z, o] of [[F, 1], [B, -1]] as const) {
+    for (const s of [-1, 1]) { white.box(I, s * (G + W) / 2, my, z - o * 0.1, W - G, low, 0.2, [1, 1, 1], undefined, 1.6); odd.box(I, s * (G + 0.05 + W) / 2, -0.06, z - o * 0.12, W - G - 0.05, 0.62, 0.3, [0.24, 0.23, 0.215]); pine.box(I, s * (G + 0.03), GH / 2, z, 0.14, GH, 0.3, TRIM) }
+    white.box(I, 0, (GH + LOW) / 2, z - o * 0.1, G * 2, LOW - GH, 0.2, [1, 1, 1], undefined, 1.6); pine.box(I, 0, GH + 0.05, z, G * 2 + 0.3, 0.16, 0.3, TRIM)
+    pine.box(I, 0, (LOW + TOP) / 2, z + o * 0.05, W * 2 + 0.24, TOP - LOW, 0.14, PINE, undefined, 2.6)
+    // two leaves of upright boards, folded out on their hinges
+    for (const s of [-1, 1]) {
+      const P = move(s * (G + 0.12), 0.06, z + o * 0.16).multiply(turn(0, o * s * 0.07, 0))
+      for (let i = 0; i < 9; i++) { const v = 0.9 + r() * 0.25; pine.box(P, 0, (GH - 0.1) / 2, o * (0.1 + i * 0.193), 0.045, GH - 0.1, 0.187, [0.62 * v, 0.44 * v, 0.29 * v]) }
+      for (const y of [0.28, GH - 0.42]) { pine.box(P, -s * 0.045, y, o * 0.87, 0.045, 0.14, 1.7, BEAM); odd.box(P, s * 0.03, y, o * 0.42, 0.02, 0.05, 0.8, [0.03, 0.03, 0.032]) }
+      odd.box(P, s * 0.05, GH / 2, o * 1.66, 0.05, 0.24, 0.03, [0.03, 0.03, 0.032])
+    }
+  }
   const RIDGE = TOP + (W + 0.12) * SLOPE
   for (const [z, s] of [[F + 0.12, 1], [B - 0.12, -1]] as const) {
     const t = new THREE.BufferGeometry(), w = (W + 0.12) * s, y0 = TOP, k = 2.6
@@ -120,13 +133,13 @@ function house(solid: Solid[]) {
     if (sill) odd.box(P, 0, -h / 2 - 0.07, 0.09, w + 0.26, 0.04, 0.2, [0.32, 0.31, 0.29])
     glass.put(new THREE.PlaneGeometry(w, h), P.clone().multiply(move(0, 0, 0.012)), [on, w, h])
   }
-  window(0, F - MID, 1.75, 1.22, 2.7, 2.1, 3, 3, false); window(0, F - MID + 0.12, 0, 3.86, 1.7, 2.0, 2, 3, false)
+  window(0, F - MID, 3.15, 1.4, 1.7, 1.4, 2, 2); window(0, F - MID + 0.12, 0, 3.86, 1.7, 2.0, 2, 3, false)
   for (const x of [-2.95, 2.95]) window(0, F - MID + 0.12, x, 4.0, 1.0, 1.15, 2, 2, false)
   window(0, F - MID + 0.12, 0, 6.05, 0.8, 0.62, 2, 1, false)
   for (const s of [-1, 1]) for (const z of [-3.4, 0, 3.4]) { if (!(s < 0 && !z)) window(s * Math.PI / 2, W, z, 1.5, 1.0, 1.1, 2, 2); window(s * Math.PI / 2, W + 0.12, z, 3.95, 1.0, 1.15, 2, 2, false) }
-  for (const x of [-2.6, 0, 2.6]) { window(Math.PI, LONG / 2, x, 1.5, 1.0, 1.1, 2, 2); window(Math.PI, LONG / 2 + 0.12, x, 3.95, 1.0, 1.15, 2, 2, false) }
+  for (const x of [-2.6, 0, 2.6]) { if (x) window(Math.PI, LONG / 2, x * 1.21, 1.5, 1.0, 1.1, 2, 2); window(Math.PI, LONG / 2 + 0.12, x, 3.95, 1.0, 1.15, 2, 2, false) }
   // the front door, of boards, with a small pane
-  pine.box(I, -2.5, 1.12, F + 0.03, 1.16, 2.26, 0.1, TRIM); for (let i = 0; i < 6; i++) pine.box(I, -2.5 + (i - 2.5) * 0.165, 1.08, F + 0.09, 0.155, 2.05, 0.04, [0.46, 0.3, 0.19]); glass.put(new THREE.PlaneGeometry(0.34, 0.42), move(-2.5, 1.62, F + 0.115), [1, 0.34, 0.42]); odd.rod(I, [-2.1, 1.05, F + 0.16], [-2.1, 1.2, F + 0.16], 0.013, 0.013, [0.3, 0.28, 0.24]); odd.box(I, -2.5, 0.06, F + 0.6, 1.7, 0.18, 1.1, [0.3, 0.29, 0.27])
+  pine.box(I, -3.2, 1.12, F + 0.03, 1.16, 2.26, 0.1, TRIM); for (let i = 0; i < 6; i++) pine.box(I, -3.2 + (i - 2.5) * 0.165, 1.08, F + 0.09, 0.155, 2.05, 0.04, [0.46, 0.3, 0.19]); glass.put(new THREE.PlaneGeometry(0.34, 0.42), move(-3.2, 1.62, F + 0.115), [1, 0.34, 0.42]); odd.rod(I, [-2.8, 1.05, F + 0.16], [-2.8, 1.2, F + 0.16], 0.013, 0.013, [0.3, 0.28, 0.24]); odd.box(I, -3.2, 0.06, F + 0.5, 1.3, 0.18, 0.9, [0.3, 0.29, 0.27])
 
   // the balcony with its carved boards
   const BZ = F + 1.45, BY = LOW + 0.03, BX = W + 0.32
@@ -151,14 +164,14 @@ function house(solid: Solid[]) {
       else { const c = FLOWERS[r() < 0.72 ? main : Math.floor(r() * 5)], s = 0.014 + r() * 0.016; odd.put(petal, P.clone().multiply(move(x, y, z + 0.015)).multiply(turn(r() * 6, r() * 6, 0)).multiply(new M4().makeScale(s, s * 0.7, s)), [c[0] * k, c[1] * k, c[2] * k]) }
     }
   }
-  for (let i = 0; i < 5; i++) bed(move((i - 2) * 1.94, BY + 0.93, BZ + 0.2), 1.6, 620)
-  bed(move(-3.7, 0.22, F + 0.35), 0.9, 300)
+  for (let i = 0; i < 5; i++) if (i !== 2) bed(move((i - 2) * 1.94, BY + 0.93, BZ + 0.2), 1.6, 620)
+  bed(move(3.15, 0.5, F + 0.3), 1.5, 420)
   for (const s of [-1, 1]) for (const z of [-3.4, 0, 3.4]) bed(move(0, 0, MID).multiply(turn(0, s * Math.PI / 2, 0)).multiply(move(z, 3.27, W + 0.28)), 1.05, 330)
 
-  // the terrace, with a closed sunshade
-  for (let z = F + 0.1; z < F + 3.3; z += 0.148) { const v = 0.85 + r() * 0.35; deck.box(I, 1.85, 0.1, z, 5.3, 0.05, 0.138, [v, v, v]) }
-  deck.box(I, 1.85, 0.0, F + 3.33, 5.3, 0.22, 0.05); for (const s of [-1, 1]) deck.box(I, 1.85 + s * 2.65, 0.0, F + 1.7, 0.05, 0.22, 3.3)
-  odd.rod(I, [4.05, 0.1, F + 2.7], [4.05, 2.7, F + 2.7], 0.024, 0.024, [0.35, 0.33, 0.3]); odd.rod(I, [4.05, 1.0, F + 2.7], [4.05, 2.62, F + 2.7], 0.13, 0.035, [0.022, 0.06, 0.045], 9); odd.rod(I, [4.05, 0.12, F + 2.7], [4.05, 0.2, F + 2.7], 0.27, 0.25, [0.2, 0.2, 0.19], 16)
+  // the terrace at the side, with a closed sunshade
+  for (let z = -4.2; z < 1.6; z += 0.148) { const v = 0.85 + r() * 0.35; deck.box(I, W + 1.75, 0.1, z, 3.4, 0.05, 0.138, [v, v, v]) }
+  deck.box(I, W + 3.45, 0.0, -1.3, 0.05, 0.22, 5.85); for (const z of [-4.27, 1.66]) deck.box(I, W + 1.75, 0.0, z, 3.4, 0.22, 0.05)
+  odd.rod(I, [7.5, 0.1, 0.9], [7.5, 2.7, 0.9], 0.024, 0.024, [0.35, 0.33, 0.3]); odd.rod(I, [7.5, 1.0, 0.9], [7.5, 2.62, 0.9], 0.13, 0.035, [0.022, 0.06, 0.045], 9); odd.rod(I, [7.5, 0.12, 0.9], [7.5, 0.2, 0.9], 0.27, 0.25, [0.2, 0.2, 0.19], 16)
   // firewood, dry under the roof
   for (let y = 0.1, q = 0; y < 1.35; y += 0.118, q++) for (let z = MID - 1.75 + (q % 2) * 0.068; z < MID + 1.75; z += 0.137) { const c = 0.8 + r() * 0.5, rad = 0.058 + r() * 0.012, x = -W - 0.05 - r() * 0.04; odd.rod(I, [x, y, z], [x - 0.33, y, z], rad, rad, r() < 0.3 ? [0.34 * c, 0.2 * c, 0.10 * c] : [0.15 * c, 0.10 * c, 0.065 * c], 7); odd.put(new THREE.CircleGeometry(rad, 7), move(x - 0.334, y, z).multiply(turn(0, -Math.PI / 2, 0)), [0.46 * c, 0.33 * c, 0.19 * c]) }
 
@@ -173,8 +186,7 @@ function house(solid: Solid[]) {
   g.add(pine.mesh(wooden('pine', 0.62, [1.42, 1.16, 0.76], 0.9)), white.mesh(wall), roof.mesh(tile), glass.mesh(pane, false), odd.mesh(colours), deck.mesh(wooden('deck', 0.8, [1.7, 1.5, 1.3], 1.2)))
   g.applyMatrix4(H)
   const at = (x: number, z: number, rad: number) => { const p = new THREE.Vector3(x, 0, z).applyMatrix4(H); solid.push({ x: p.x, z: p.z, r: rad }) }
-  barrier([[-W, F], [W, F], [W, B], [-W, B]].map(([x, z]): [number, number] => { const p = new THREE.Vector3(x, 0, z).applyMatrix4(H); return [p.x, p.z] }), 0.15, 9, true)
-  at(2.2, F + 2.1, 0.9); at(4.05, F + 2.7, 0.2)
+  at(6.4, -1.4, 0.9); at(7.5, 0.9, 0.2)
   return { group: g, frame: H }
 }
 
@@ -260,7 +272,7 @@ function chart() {
   const line = (w: number, s: string) => { g.lineWidth = w; g.strokeStyle = s; g.lineJoin = 'round'; g.beginPath(); marks.forEach((m, i) => { if (i === COUNT) g.closePath(); if (i && i !== COUNT) g.lineTo(px(m.z), py(m.x)); else g.moveTo(px(m.z), py(m.x)) }); g.stroke() }
   line(11, '#5b4a38'); line(6, '#f7efe0')
   const say = (t: string, x: number, z: number, size: number, col = '#3b2c1e') => { g.font = `600 ${size}px "Instrument Sans Variable", Arial, sans-serif`; g.textAlign = 'center'; g.lineWidth = 6; g.strokeStyle = 'rgba(240,232,214,.8)'; g.strokeText(t, px(z), py(x)); g.fillStyle = col; g.fillText(t, px(z), py(x)) }
-  const top = marks.reduce((a, b) => (b.y > a.y ? b : a)); say('High Pass', top.x + 90, top.z, 26); say('Village', 118, 135, 24); say('Lake', -322, -92, 34, '#23566b')
+  const top = marks.reduce((a, b) => (b.y > a.y ? b : a)); say('High Pass', top.x + 90, top.z, 26); if (VILLAGE) say('Village', 118, 135, 24); say('Lake', -322, -92, 34, '#23566b')
   g.fillStyle = '#c4161f'; g.beginPath(); g.arc(px(VIEW.z), py(VIEW.x), 13, 0, 7); g.fill(); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke(); say('You are here', VIEW.x + 62, VIEW.z, 28, '#a3121a')
   g.fillStyle = '#5a3413'; g.fillRect(0, 0, W, 72); g.fillStyle = '#f2ead8'; g.font = '700 42px "Instrument Sans Variable", Arial, sans-serif'; g.textAlign = 'left'; g.fillText('The valley from above', 30, 51); g.textAlign = 'right'; g.fillText(`${Math.round(VIEW.y)} m`, W - 30, 51)
   g.strokeStyle = '#5a3413'; g.lineWidth = 14; g.strokeRect(7, 7, W - 14, H - 14)
@@ -314,7 +326,7 @@ export function buildPlaces() {
   }))
   const far: THREE.Object3D[] = []
   const table = (a: number, d: number, t: number) => { stop.firm(a, d, 1.0); return stop.frame.clone().multiply(move(...stop.at(a, d))).multiply(turn(0, t, 0)) }
-  fetch('table', [table(1.75, 7.6, 0.5), table(2.5, 7.4, 1.2)]); fetch('terrace', [home.frame.clone().multiply(move(2.2, 0.125, 5.6)).multiply(turn(0, 0.5, 0))])
+  fetch('table', [table(1.75, 7.6, 0.5), table(2.5, 7.4, 1.2)]); fetch('terrace', [home.frame.clone().multiply(move(6.3, 0.125, -1.4)).multiply(turn(0, 0.5, 0))])
   // everything that does not move keeps its place for good
   group.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false }); pier.group.children.forEach((o) => (o.matrixAutoUpdate = true)); group.updateMatrixWorld(true)
   const plainOnes: THREE.Mesh[] = []; group.traverse((o) => { const s = o as THREE.Mesh; if (s.isMesh && s.geometry.getAttribute('aTint')) plainOnes.push(s) })

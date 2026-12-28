@@ -3,7 +3,7 @@
  * of houses. Each is a row of short pieces with a side. The car remembers on which side of a wall it is, so however fast it
  * hits, it is always pushed back to where it came from and never ends up in the middle or behind it.
  */
-import { CHURCH, EDGE, height, HOMES, hop, marks, OUT, RAMPS, SHOP, VIEW } from './world'
+import { CHURCH, EDGE, fromShop, height, HOMES, hop, marks, OUT, RAMPS, SHOP, VIEW, VILLAGE } from './world'
 
 export type Piece = { ax: number; az: number; bx: number; bz: number; /** half as thick as the wall */ r: number; high: number; line: number; /** nothing goes on here */ a: boolean; b: boolean }
 const CELL = 12, grid = new Map<number, Piece[]>(), key = (x: number, z: number) => Math.floor(x / CELL + 500) * 2000 + Math.floor(z / CELL + 500)
@@ -48,14 +48,15 @@ for (const r of RAMPS) {
 }
 
 // the houses of the village and its church
-{
+if (VILLAGE) {
   const box = (o: { x: number; z: number; yaw: number }, w: number, z0: number, z1: number) => { const s = Math.sin(o.yaw), c = Math.cos(o.yaw); barrier(([[-w, z0], [w, z0], [w, z1], [-w, z1]] as const).map(([a, b]) => [o.x + a * c + b * s, o.z + b * c - a * s]), 0.12, 9, true) }
   for (const h of HOMES) box(h, h.wide / 2, -h.long / 2, h.long / 2)
   box(CHURCH, 4.4, -9, 9); box(CHURCH, 2.6, 9, 14.2)
 }
 
-// the workshop is open at both ends
-for (const s of [-1, 1]) { const w = SHOP.wide / 2 - 0.15, l = SHOP.long / 2 - 0.15, g = SHOP.gate / 2; barrier([[SHOP.x + s * g, SHOP.z - l], [SHOP.x + s * w, SHOP.z - l], [SHOP.x + s * w, SHOP.z + l], [SHOP.x + s * g, SHOP.z + l]], 0.16, 9) }
+// the house by the lake with the workshop in it is open at both ends. The doors stand out from the wall, and a bench runs along one side
+for (const s of [-1, 1]) { const w = SHOP.wide / 2 + 0.1, l = SHOP.long / 2 + 0.1, g = SHOP.gate / 2 + 0.12; barrier([fromShop(s * g, -l), fromShop(s * w, -l), fromShop(s * w, l), fromShop(s * g, l)], 0.12, 9); for (const e of [-1, 1]) barrier([fromShop(s * g, e * l), fromShop(s * g, e * (l + 1.7))], 0.08, 9) }
+barrier([fromShop(SHOP.wide / 2 - 0.95, -SHOP.long / 2 + 0.3), fromShop(SHOP.wide / 2 - 0.95, SHOP.long / 2 - 0.9)], 0.1, 1)
 
 export type Hit = { nx: number; nz: number; deep: number; lx: number; lz: number }
 /** Looks after one car: a box of half this width and length. */

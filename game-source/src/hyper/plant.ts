@@ -1,5 +1,5 @@
 /** Where every tree and shrub stands. Knows nothing of the graphics card, so that it can be worked out on another processor core. */
-import { COUNT, dice, EDGE, fbm, HALF, landHeight, marks, meets, NET, onRoad, OUT, flat, quay, VIEW, clear, inTheWay, inVillage, SHOP, POSTS, ramp, shore, thicket, grove, GROVE, PLOT, height } from './world'
+import { COUNT, dice, EDGE, fbm, HALF, landHeight, marks, meets, NET, onRoad, OUT, flat, quay, VIEW, clear, inTheWay, inVillage, POSTS, ramp, shore, thicket, grove, GROVE, PLOT, height } from './world'
 
 export type Tree = { x: number; y: number; z: number; yaw: number; size: number; kind: number; hue: number; r: number }
 
@@ -77,5 +77,5 @@ export function plant() {
   }
   void COUNT
   // nothing grows into the fences and the walls
-  return out.filter((t) => { const f = flat(t.x, t.z), d = Math.hypot(t.x - VIEW.x, t.z - VIEW.z); if (quay(t.x, t.z) || (t.size > 0.3 && t.x > -43 && t.x < SHOP.x + 11 && Math.abs(t.z - SHOP.z) < 13.5) || (t.size > 0.3 && inTheWay(t.x, t.z, t.y + t.size * (t.kind ? 17 : 12))) || (t.size > 0.3 ? inVillage(t.x, t.z, 4.5) : inVillage(t.x, t.z, 1)) || (t.size > 0.3 && (clear(t.x, t.z, 4.5) || POSTS.some((p) => Math.hypot(p.x - t.x, p.z - t.z) < 2.6)))) return false; if ((f && f.d < (t.size > 0.3 ? 2.6 : 1.2)) || (t.x < VIEW.x + 4 && d < 170 && t.y + t.size * 15 > VIEW.y - 2 - d * 0.24)) return false; const c = onRoad(t.x, t.z); if (c && c.far < HALF + (t.size > 0.3 ? 1.7 : 0.6)) return false; return !c || !(c.off > 0 ? c.m.lineL : c.m.lineR) || Math.abs(c.far - OUT) > (t.size > 0.3 ? 1.1 : 1.6) })
+  return out.filter((t) => { const f = flat(t.x, t.z), d = Math.hypot(t.x - VIEW.x, t.z - VIEW.z); if (quay(t.x, t.z) || (t.size > 0.3 && inTheWay(t.x, t.z, t.y + t.size * (t.kind ? 17 : 12))) || (t.size > 0.3 ? inVillage(t.x, t.z, 4.5) : inVillage(t.x, t.z, 1)) || (t.size > 0.3 && (clear(t.x, t.z, 4.5) || POSTS.some((p) => Math.hypot(p.x - t.x, p.z - t.z) < 2.6)))) return false; if ((f && f.d < (t.size > 0.3 ? 2.6 : 1.2)) || (t.x < VIEW.x + 4 && d < 170 && t.y + t.size * 15 > VIEW.y - 2 - d * 0.24)) return false; const c = onRoad(t.x, t.z); if (c && c.far < HALF + (t.size > 0.3 ? 1.7 : 0.6)) return false; return !c || !(c.off > 0 ? c.m.lineL : c.m.lineR) || Math.abs(c.far - OUT) > (t.size > 0.3 ? 1.1 : 1.6) })
 }

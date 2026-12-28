@@ -18,7 +18,7 @@ export function Menu({ choices }: { choices: Choice[] }) {
   </div>
 }
 
-const HANDS = [['Steer', 'Slide your left thumb'], ['Drive', 'Hold Gas'], ['Brake and reverse', 'Hold Brake'], ['Look around', 'Drag the picture'], ['Zoom', 'Two fingers']]
+const HANDS = [['Steer', 'Slide your left thumb'], ['Drive', 'Hold Gas'], ['Brake and reverse', 'Hold Brake'], ['Look around', 'Drag the picture'], ['Zoom', 'Two fingers'], ['In the air', 'Nose up, Nose down']]
 export const Touch = ({ children }: { children?: ReactNode }) => <>
   <dl className="mt-4 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-[15px]">{HANDS.map(([what, how]) => <div key={what} className="contents"><dt className="text-muted">{what}</dt><dd className="font-medium">{how}</dd></div>)}</dl>
   {children}

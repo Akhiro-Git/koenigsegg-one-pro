@@ -1,4 +1,5 @@
 /** Puts the world together and draws it. */
+import { calm, rest } from './calm'
 import { savedLook } from './look'
 import * as THREE from 'three/webgpu'
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
@@ -34,8 +35,8 @@ import { lookOf, setAir, type Air } from './weather'
 import { buildTraffic } from './traffic'
 import { buildForest } from './trees'
 import { survey } from './survey'
-import { NET, SHOP } from './world'
-const indoors = (p: { x: number; z: number }) => Math.abs(p.x - SHOP.x) < SHOP.wide / 2 && Math.abs(p.z - SHOP.z) < SHOP.long / 2 + 1.4
+import { inShop, NET, SHOP } from './world'
+const indoors = (p: { x: number; z: number }) => { const [a, b] = inShop(p.x, p.z); return Math.abs(a) < SHOP.wide / 2 && Math.abs(b) < SHOP.long / 2 + 0.4 }
 
 /** Lets the page show what has changed before the next long piece of work. A hidden page draws nothing, so the wait has an end. */
 const pause = () => new Promise<void>((go) => { const t = setTimeout(go, 80); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); go() })) })
@@ -45,6 +46,7 @@ export async function buildStage(canvas: HTMLCanvasElement, say: (what: string, 
   const l = GL ? null : (await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }))!.limits
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, reversedDepthBuffer: true, powerPreference: 'high-performance', forceWebGL: GL, ...(l && { requiredLimits: { maxSampledTexturesPerShaderStage: Math.min(P.textures, l.maxSampledTexturesPerShaderStage), ...(PHONE ? {} : { maxBufferSize: l.maxBufferSize, maxStorageBufferBindingSize: l.maxStorageBufferBindingSize }) } }) } as ConstructorParameters<typeof THREE.WebGPURenderer>[0])
   await renderer.init()
+  const quiet = calm(renderer)
   if (!GL && (renderer.backend as { isWebGLBackend?: boolean }).isWebGLBackend) { if (giveUpGpu()) return new Promise<never>(() => {}); throw new Error('no-webgpu') }
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
@@ -118,6 +120,7 @@ export async function buildStage(canvas: HTMLCanvasElement, say: (what: string, 
   for (const g of [earth, road, roadside.group, ramps.group, lights.group, village.group, shop.group, grass.group, flora.group, forest.group]) g.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false })
   // what was built beside the road only throws a shadow while it is near: far away nobody sees it, and each one costs a little
   const casting = [ramps.group, lights.group, summit.group, village.group, shop.group].flatMap((g) => { const l: { o: THREE.Mesh; at: THREE.Vector3; far: number }[] = []; g.updateMatrixWorld(true); g.traverse((q) => { const o = q as THREE.Mesh; if (!o.isMesh || !o.castShadow || (o as unknown as THREE.InstancedMesh).isInstancedMesh) return; o.geometry.computeBoundingSphere(); const b = o.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld); l.push({ o, at: b.center, far: b.radius + (g === village.group ? 60 : 90) }) }); return l })
+  rest(earth, road, roadside.group, ramps.group, lights.group, village.group, shop.group)
   let cut = true, fresh = 3, n = 0, before = 0
   const seen = new THREE.Vector3(), spot = new THREE.Vector3()
   let moving = 0, warming = false
@@ -165,11 +168,11 @@ export async function buildStage(canvas: HTMLCanvasElement, say: (what: string, 
     cut = true
   }
   return {
-    warm,
+    warm, quiet,
     renderer, scene, camera, car, traffic, forest, grass, flora, roadside, places, shop, birds, edge, post, csm, trees, sky, probe, loose,
     change, expose: () => expose, look: () => now,
     cut() { cut = true },
-    size(w: number, h: number, ratio = 1) { renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (csm.camera) csm.updateFrustums() },
+    size(w: number, h: number, ratio = 1) { quiet.wake(); renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (csm.camera) csm.updateFrustums() },
     /** `still`: in photo mode, where no time passes. */
     draw(t: number, still = false) {
       light.time.value = t
@@ -178,6 +181,7 @@ export async function buildStage(canvas: HTMLCanvasElement, say: (what: string, 
       sun.target.position.copy(camera.position); sun.position.copy(sky.sun).multiplyScalar(400).add(camera.position)
       track(camera, cut)
       if (cut) fresh = 3
+      quiet.next(); if (fresh > 0 || warming) quiet.wake()
       if (fresh > 0) { fresh--; post.forget() }
       cut = false
       // the shadows far from the camera hardly change from one picture to the next, so they take turns

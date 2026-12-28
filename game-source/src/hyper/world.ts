@@ -183,16 +183,15 @@ export const seen = (r: Ramp, x: number, z: number) => { const dx = x - r.x, dz 
 /** The way up to a ramp and the place to land have to stay free. */
 export const clear = (x: number, z: number, room: number) => RAMPS.some((r) => { const p = seen(r, x, z); return p.on > -64 && p.on < 105 && Math.abs(p.off) < room + Math.max(0, p.on) * 0.05 })
 
-/** The workshop beside the first straight. One drives in at one end and out at the other, along its z axis. */
-export const SHOP = { x: -23.5, z: -26, y: 3.55, yaw: 0, wide: 10.4, long: 16, high: 4.7, gate: 5.8 }
 
-// ---- a small village between the lake and the mountain, best seen from the viewpoint
+// ---- a small village between the lake and the mountain, best seen from the viewpoint. It is switched off: with `true` it comes back as it was
+export const VILLAGE: boolean = false
 /** The street through it. */
 export const STREET: [number, number][] = [[-36, 45], [4, 52], [38, 66], [64, 92], [78, 126], [74, 162], [52, 194], [20, 214], [-14, 222], [-40, 224]]
 export type Home = { x: number; z: number; yaw: number; wide: number; long: number; tall: number; seed: number }
 export const CHURCH = { x: 104, z: 120, yaw: -Math.PI / 2 }
 export const HOMES: Home[] = []
-{
+if (VILLAGE) {
   const r = dice(515), all: { x: number; z: number; dx: number; dz: number }[] = []
   for (let i = 1; i < STREET.length - 2; i++) { const [a, b] = [STREET[i], STREET[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let d = 0; d < l; d += 1) all.push({ x: a[0] + ((b[0] - a[0]) * d) / l, z: a[1] + ((b[1] - a[1]) * d) / l, dx: (b[0] - a[0]) / l, dz: (b[1] - a[1]) / l }) }
   for (const [out, gap, share] of [[11.5, 15, 0.92], [29, 18, 0.7], [47, 22, 0.42]] as const) for (const side of [-1, 1]) for (let i = 4; i < all.length; i += gap) {
@@ -202,12 +201,12 @@ export const HOMES: Home[] = []
   }
 }
 /** Whether something as wide as this would stand in or close to a house of the village. */
-export const inVillage = (x: number, z: number, room: number) => x > -60 && x < 170 && z > 0 && z < 280 && (HOMES.some((h) => Math.hypot(h.x - x, h.z - z) < room + 5) || Math.hypot(CHURCH.x - x, CHURCH.z - z) < room + 14)
+export const inVillage = (x: number, z: number, room: number) => VILLAGE && x > -60 && x < 170 && z > 0 && z < 280 && (HOMES.some((h) => Math.hypot(h.x - x, h.z - z) < room + 5) || Math.hypot(CHURCH.x - x, CHURCH.z - z) < room + 14)
 
 /** Whether something this high would stand between the viewpoint and the village. */
 export function inTheWay(x: number, z: number, top: number) {
   const dx = x - VIEW.x, dz = z - VIEW.z, d = Math.hypot(dx, dz), a = Math.atan2(dz, -dx)
-  return d > 60 && d < 640 && a > 0.24 && a < 0.6 && top > VIEW.y + 2 - (VIEW.y - 11) * (d / 790)
+  return VILLAGE && d > 60 && d < 640 && a > 0.24 && a < 0.6 && top > VIEW.y + 2 - (VIEW.y - 11) * (d / 790)
 }
 
 // ---- gravel tracks and level places away from the road
@@ -216,6 +215,13 @@ type Flat = { x: number; z: number; y: number; half: number; to?: { x: number; z
 export const flats: Flat[] = []
 /** The stop high on the mountain, and the ground the house stands on. `yaw` is the way each of them looks. */
 export const VIEW = { x: 823, z: -160, y: 180.5, r: 11.5, yaw: -Math.PI / 2 - 0.12 }, HOUSE = { x: -93, z: 158, y: 5.0, r: 12.5, yaw: 1.15 }, JETTY = { x: -156, z: 161, yaw: -2.2 }
+/** A place beside the house, `a` across and `b` towards its front, and the way back. */
+const HS = Math.sin(HOUSE.yaw), HC = Math.cos(HOUSE.yaw), byHouse = (a: number, b: number): [number, number] => [HOUSE.x + a * HC + b * HS, HOUSE.z - a * HS + b * HC]
+/** The workshop on the ground floor of the house by the lake. One drives in at the front and out at the back, along its own z axis. */
+export const SHOP = { x: byHouse(0, -2)[0], z: byHouse(0, -2)[1], y: HOUSE.y, yaw: HOUSE.yaw, wide: 8.6, long: 10.6, high: 4.4, gate: 3.6, tall: 2.25 }
+/** Seen from the middle of the workshop: how far across, and how far towards the front. */
+export const inShop = (x: number, z: number): [number, number] => { const dx = x - SHOP.x, dz = z - SHOP.z; return [dx * HC - dz * HS, dx * HS + dz * HC] }
+export const fromShop = (a: number, b: number): [number, number] => byHouse(a, b - 2)
 export const climb: { x: number; z: number; y: number }[] = []
 {
   const sp = (a: number, b: number, c: number, d: number, t: number) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)
@@ -232,14 +238,13 @@ export const climb: { x: number; z: number; y: number }[] = []
   flats.push({ x: VIEW.x, z: VIEW.z, y: VIEW.y, half: VIEW.r })
   // to the house by the lake, and from there down to the water
   const own = (x: number, z: number): [number, number, number] => [x, z, land0(x, z)]
-  lay([from(-60, 146, 0.2), from(-62, 146, 6), [-72, 149, 5.0], [HOUSE.x + 6, HOUSE.z - 4, HOUSE.y]], 1.7)
+  // straight from the road to its front, through the workshop, and round the house back to the front
+  const by = (a: number, b: number, y?: number): [number, number, number] => { const [x, z] = byHouse(a, b); return [x, z, y ?? HOUSE.y] }, lane = by(0, 40)
+  lay([from(lane[0], lane[1], 0.2), from(lane[0], lane[1], 5), by(0, 27, 5.1), by(0, 18), by(0, 8), by(0, -8), by(0, -11.5), by(-2.6, -15.2), by(-7, -15.4), by(-10.6, -11.6), by(-11.8, -5), by(-11.4, 4), by(-8, 12), by(-3, 18.5), by(0, 27, 5.1)], 2.7)
   flats.push({ x: HOUSE.x, z: HOUSE.z, y: HOUSE.y, half: HOUSE.r })
-  lay([[HOUSE.x - 9, HOUSE.z + 1, HOUSE.y], own(-114, 160), own(-130, 162), own(JETTY.x + 9, JETTY.z + 2), [JETTY.x + 1.6, JETTY.z + 1.2, land0(JETTY.x + 1.6, JETTY.z + 1.2)]], 0.85)
+  lay([by(-7, -15.4), by(-8, -18.5, 4.75), own(-121, 161), own(-131, 162), own(JETTY.x + 9, JETTY.z + 2), [JETTY.x + 1.6, JETTY.z + 1.2, land0(JETTY.x + 1.6, JETTY.z + 1.2)]], 0.85)
   // the village street: off the avenue, through the houses and back to the road
-  lay([from(STREET[0][0], STREET[0][1], 0.2), from(STREET[0][0], STREET[0][1], 5), ...STREET.slice(1, -1).map(([x, z]) => own(x, z)), from(STREET.at(-1)![0], STREET.at(-1)![1], 5), from(STREET.at(-1)![0], STREET.at(-1)![1], 0.2)], 2.9)
-  // through the workshop, from the road and back to it
-  lay([from(-38, -88, 0.2), from(-38, -84, 5), [-29, -64, SHOP.y + 0.15], [SHOP.x, -47, SHOP.y], [SHOP.x, SHOP.z, SHOP.y], [SHOP.x, -5, SHOP.y], [-29, 12, SHOP.y - 0.2], from(-38, 31, 5), from(-38, 35, 0.2)], 2.9)
-  for (const d of [-6.5, 6.5]) flats.push({ x: SHOP.x, z: SHOP.z + d, y: SHOP.y, half: 9.5 })
+  if (VILLAGE) lay([from(STREET[0][0], STREET[0][1], 0.2), from(STREET[0][0], STREET[0][1], 5), ...STREET.slice(1, -1).map(([x, z]) => own(x, z)), from(STREET.at(-1)![0], STREET.at(-1)![1], 5), from(STREET.at(-1)![0], STREET.at(-1)![1], 0.2)], 2.9)
   // a track leads up to every ramp
   for (const r of RAMPS) {
     const at = (d: number): [number, number, number] => own(r.x + Math.sin(r.yaw) * d, r.z + Math.cos(r.yaw) * d), [x, z] = at(-58), start = from(x, z, 0.2)
@@ -268,13 +273,13 @@ export function flat(x: number, z: number) {
 }
 /** The same, but the ground around the house is a lawn: only the house itself and the tracks are bare. */
 export function bare(x: number, z: number) {
-  const f = flat(x, z), hall = Math.max(Math.abs(x - SHOP.x) - SHOP.wide / 2, Math.abs(z - SHOP.z) - SHOP.long / 2)
+  const f = flat(x, z), [across, along] = inShop(x, z), hall = Math.max(Math.abs(across) - SHOP.wide / 2, Math.abs(along) - SHOP.long / 2)
   if (hall < 0.6) return hall - 1.4 // nothing grows in the workshop
   if (!f) return
   const dx = x - HOUSE.x, dz = z - HOUSE.z
   if (dx * dx + dz * dz > (HOUSE.r + 1) ** 2) return f.d
-  const s = Math.sin(HOUSE.yaw), c = Math.cos(HOUSE.yaw), a = dx * c - dz * s, b = dx * s + dz * c
-  let d = Math.max(Math.abs(a) - 4.7, Math.abs(b + 1) - 7.4)
+  // the house, and the terrace at its side
+  let d = Math.min(hall - 0.4, Math.max(Math.abs(across - 6.2) - 1.9, Math.abs(along - 0.6) - 3))
   for (const q of flatNear.get(key(x, z)) ?? []) if (q.half < 5) d = Math.min(d, Math.hypot(q.x - x, q.z - z) - q.half)
   return d
 }
@@ -453,12 +458,13 @@ export const ground: Ground = {
   soft: (x, z) => {
     if (deck(x, z) !== undefined) return { sink: 0.02 * road.snow, drag: 0.02 * road.snow }
     const f = footing(x, z), wet = road.wet * (1 - f.mud)
-    return { sink: f.out * (0.008 + 0.02 * wet) + 0.05 * f.mud + 0.03 * road.snow * (f.out * 0.8 + 0.2), drag: f.out * (0.03 + 0.03 * wet) + 0.11 * f.mud + 0.03 * road.snow + Math.min(0.5, f.under * 0.7) }
+    return { sink: f.out * (0.008 + 0.02 * wet) + 0.05 * f.mud + 0.03 * road.snow * (f.out * 0.8 + 0.2), drag: f.out * (0.03 + 0.03 * wet) + 0.11 * f.mud + 0.03 * road.snow + Math.min(0.5, f.under * 0.7), off: f.out }
   },
-  grip: (x, z, tyre) => {
+  grip: (x, z, tyre, speed) => {
     if (deck(x, z) !== undefined) return 0.9 * (1 - 0.25 * road.wet) * (1 - 0.45 * (1 - tyre.snow) * road.snow)
     const c = onRoad(x, z)
-    if (!c || c.far > HALF + 0.3) return ((flat(x, z)?.d ?? 1) < 0 ? 0.8 : 0.6) * (1 - 0.32 * footing(x, z).mud) * (1 - 0.3 * road.wet) * (1 - 0.45 * (1 - tyre.snow) * road.snow)
+    // slowly, the tyres dig in and hold better than at speed, so that the car can pull away on a slope too
+    if (!c || c.far > HALF + 0.3) return ((flat(x, z)?.d ?? 1) < 0 ? 0.8 : 0.6) * (1 + 0.5 * (1 - ramp(4, 15, speed))) * (1 - 0.32 * footing(x, z).mud) * (1 - 0.3 * road.wet) * (1 - 0.45 * (1 - tyre.snow) * road.snow)
     const g = 1 - (1 - tyre.wet) * road.wet
     return road.snow ? g + (tyre.snow - g) * road.snow : g
   },
@@ -500,7 +506,7 @@ export const POSTS: Post[] = []
   along(1494, 2326, 39, 1, 2.05)
   along(352, 470, 39, -1, 1.7)
   // in the village
-  for (let i = 1; i < STREET.length - 1; i++) { const [x, z] = STREET[i], [ax, az] = STREET[i - 1], [bx, bz] = STREET[i + 1], l = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / l, dz = (bz - az) / l, k = i % 2 ? 1 : -1, X = x + dz * k * 4.3, Z = z - dx * k * 4.3; put(X, Z, landAt(x, z), Math.atan2(-dz * k, dx * k), false) }
+  if (VILLAGE) for (let i = 1; i < STREET.length - 1; i++) { const [x, z] = STREET[i], [ax, az] = STREET[i - 1], [bx, bz] = STREET[i + 1], l = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / l, dz = (bz - az) / l, k = i % 2 ? 1 : -1, X = x + dz * k * 4.3, Z = z - dx * k * 4.3; put(X, Z, landAt(x, z), Math.atan2(-dz * k, dx * k), false) }
   for (let i = 12; i < climb.length - 9; i += 13) {
     const a = climb[i - 1], b = climb[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / l, dz = (b.z - a.z) / l, k = i % 26 === 12 ? 1 : -1
     // on the side that is free, a little outside the gravel

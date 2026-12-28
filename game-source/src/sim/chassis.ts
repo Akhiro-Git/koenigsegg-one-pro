@@ -65,8 +65,8 @@ const at = (table: number[][], x: number) => {
 const ASLEEP = [[600, 330], [2000, 470], [4000, 560], [6500, 560], [8250, 470], [8600, 300]]
 const BOOSTED = [[1500, 0], [2500, 300], [3500, 640], [5000, 790], [6000, 811], [7500, 740], [8250, 640]]
 
-export type Input = { gas: number; brake: number; steer: number; hand: boolean; up?: boolean; down?: boolean; exact?: boolean; guide?: number } // exact: the steering comes from a real wheel or a stick
-export type Ground = { height: (x: number, z: number, y?: number) => number; grip: (x: number, z: number, tyre: { wet: number; snow: number }, speed: number) => number; soft?: (x: number, z: number) => { sink: number; drag: number }; /** On a ramp, from where the car may fly. */ launch?: (x: number, z: number) => boolean }
+export type Input = { gas: number; brake: number; steer: number; hand: boolean; up?: boolean; down?: boolean; exact?: boolean; guide?: number; /** In the air: 1 lifts the nose, -1 lowers it. */ tilt?: number } // exact: the steering comes from a real wheel or a stick
+export type Ground = { height: (x: number, z: number, y?: number) => number; grip: (x: number, z: number, tyre: { wet: number; snow: number }, speed: number) => number; soft?: (x: number, z: number) => { sink: number; drag: number; /** 1 on open ground, 0 on a road */ off?: number }; /** On a ramp, from where the car may fly. */ launch?: (x: number, z: number) => boolean }
 
 export type Wheel = {
   x: number; z: number; r: number // place on the car, and size
@@ -94,6 +94,7 @@ export function makeCar(x: number, z: number, yaw: number, ground: Ground, sizes
     wing: 0, downF: 0, downR: 0, drag: 0, scrape: 0, thump: 0,
     fly: 0, // above 0 from a ramp until the car is safely back on the ground
     working: { abs: false, tc: false, esc: false },
+    tilt: 0, // how far the driver has tipped the car in the air, in radians
   }
 }
 export type CarState = ReturnType<typeof makeCar>
@@ -107,8 +108,12 @@ export function driveCar(c: CarState, input: Input, set: Setup, ground: Ground, 
   const up = ground.launch?.(c.p[0], c.p[2]) ?? false
   if (up) { if (c.speed > 6) c.fly = 1 } else if (c.fly && c.wheels.filter((w) => w.load > 0).length > 2) c.fly = Math.max(0, c.fly - dt * 3)
   if (!up && !c.fly) upright(c, ground, dt)
-  for (let i = 0; i < n; i++) step(c, input, set, ground, h)
-  if (c.fly) glide(c, ground, dt, up); else if (!up) settle(c, ground, dt)
+  const loose = !up && !c.fly
+  const high = c.wheels.every((w) => w.load <= 0) && !up, tilt = high ? input.tilt ?? 0 : 0
+  c.tilt = high ? clamp(c.tilt * Math.exp(-(tilt ? 0 : 0.9) * dt) + tilt * 1.9 * dt, -0.95, 0.95) : 0
+  if (loose) steep(c, ground, dt)
+  for (let i = 0; i < n; i++) { step(c, input, set, ground, h); if (loose) tame(c) }
+  if (c.fly) glide(c, ground, dt, up); else if (!up) { settle(c, ground, dt); if (tilt) c.w[0] += (-tilt * 1.5 - c.w[0]) * Math.min(1, dt * 8); level(c, ground, dt) }
 }
 
 /**
@@ -119,6 +124,7 @@ function settle(c: CarState, ground: Ground, dt: number) {
   const [x, y, z] = c.p, t = 0.05, slope = (ground.height(x + c.v[0] * t, z + c.v[2] * t, y) - ground.height(x - c.v[0] * t, z - c.v[2] * t, y)) / (2 * t)
   const loose = c.wheels.filter((w) => w.load <= 0).length / 4, most = clamp(slope, -12, 9) + 0.9
   if (c.v[1] > most && loose > 0) c.v[1] += (most - c.v[1]) * Math.min(1, dt * 14 * loose)
+  if (c.v[1] > Math.max(2, most) + 2) c.v[1] = Math.max(2, most) + 2 // a hard landing never throws it back up
   if (loose < 0.5) return
   c.v[1] -= G * 1.1 * loose * dt
   const calm = Math.exp(-3.2 * loose * dt)
@@ -140,10 +146,39 @@ function glide(c: CarState, ground: Ground, dt: number, up: boolean) {
   if (low) c.v[1] += (fall - c.v[1]) * Math.min(1, dt * 30)
   if (loose < 1 && free < 0.3 && c.v[1] > slope + 0.8) c.v[1] += (slope + 0.8 - c.v[1]) * Math.min(1, dt * 14)
   const nose = Math.asin(clamp(2 * (c.q[1] * c.q[2] - c.q[3] * c.q[0]), -1, 1)), tip = Math.asin(clamp(2 * (c.q[0] * c.q[1] + c.q[3] * c.q[2]), -1, 1)), near = clamp(1 - free / 3, 0, 1)
-  const way = Math.atan2(c.v[1] * (1 - near) * 0.8 + slope * near, Math.max(8, vh)), k = Math.min(1, dt * 9 * loose)
+  const way = Math.atan2(c.v[1] * (1 - near) * 0.8 + slope * near, Math.max(8, vh)) + c.tilt * (1 - near * 0.8), k = Math.min(1, dt * 9 * loose)
   c.w[0] += ((nose - way) * 4.5 - c.w[0]) * k
   c.w[2] += (-tip * 5 - c.w[2]) * k
   c.w[1] *= Math.exp(-1.5 * loose * dt)
+}
+
+/** A slope that is too steep to drive up works like a soft wall: it takes the speed away, and the car slides back down. */
+function steep(c: CarState, ground: Ground, dt: number) {
+  const vh = Math.hypot(c.v[0], c.v[2])
+  if (vh < 0.3) return
+  const [x, y, z] = c.p, dx = c.v[0] / vh, dz = c.v[2] / vh, here = ground.height(x + dx * 0.6, z + dz * 0.6, y), rise = Math.max(ground.height(x + dx * 2, z + dz * 2, y) - here, (ground.height(x + dx * 3.4, z + dz * 3.4, y) - here) / 2) / 1.4
+  if (rise < 0.7 || y - HIGH - here > 1.2) return
+  const k = Math.exp(-Math.min(30, 26 * (rise - 0.7)) * dt)
+  c.v[0] *= k; c.v[2] *= k
+}
+/** However it is hit, a car this heavy only turns so fast. */
+function tame(c: CarState) {
+  const tip = Math.hypot(c.w[0], c.w[2]), k = tip > 2 ? 2 / tip : 1
+  c.w[0] *= k; c.w[2] *= k; c.w[1] = clamp(c.w[1], -3, 3)
+}
+/** The car never leans much further than the land it stands on, so it can't tip over at an edge. */
+function level(c: CarState, ground: Ground, dt: number) {
+  const [x, y, z, w] = c.q, e = 2, [px, py, pz] = c.p, air = py - HIGH - ground.height(px, pz, py) > 1.5, most = air ? 0.5 : 0.9
+  let gx = (ground.height(px + e, pz, py) - ground.height(px - e, pz, py)) / (2 * e), gz = (ground.height(px, pz + e, py) - ground.height(px, pz - e, py)) / (2 * e)
+  const g = Math.hypot(gx, gz); if (g > most) { gx *= most / g; gz *= most / g }
+  const len = Math.hypot(gx, 1, gz), N: Vec = [-gx / len, 1 / len, -gz / len], U: Vec = [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)], lean = Math.acos(clamp(U[0] * N[0] + U[1] * N[1] + U[2] * N[2], -1, 1))
+  if (lean < 0.4) return
+  let ax = U[1] * N[2] - U[2] * N[1], ay = U[2] * N[0] - U[0] * N[2], az = U[0] * N[1] - U[1] * N[0]
+  const l = Math.hypot(ax, ay, az)
+  if (l < 0.02) { ax = 2 * (x * z + w * y); ay = 2 * (y * z - w * x); az = 1 - 2 * (x * x + y * y) } else { ax /= l; ay /= l; az /= l }
+  const back = (lean - 0.4) * Math.min(1, dt * 9), s = Math.sin(back / 2), q = Math.cos(back / 2), [a, b, d] = [ax * s, ay * s, az * s]
+  c.q = [q * x + a * w + b * z - d * y, q * y - a * z + b * w + d * x, q * z + a * y - b * x + d * w, q * w - a * x - b * y - d * z]
+  const calm = Math.exp(-6 * dt); c.w[0] *= calm; c.w[2] *= calm
 }
 
 /** On a steep slope or after a jump the car comes back onto its wheels instead of rolling over. */
@@ -252,7 +287,7 @@ function step(c: CarState, input: Input, set: Setup, ground: Ground, dt: number)
     rise[i] = w.v - (c.v[1] + wz * px - wx * pz)
   }
   const up = [Math.max(0, set.rideF) / 1000, Math.max(0, set.rideR) / 1000], bars = BARS * set.bars, third = THIRD * set.spring * (drop[2] + drop[3]) / 2
-  let heavy = 0, hold = 0
+  let heavy = 0, hold = 0, off = 0
   for (let i = 0; i < 4; i++) {
     const w = W[i], front = i < 2, other = i ^ 1, share = SPRUNG * G * (front ? FRONT : 1 - FRONT) / 2
     const t = w.travel + up[i < 2 ? 0 : 1], d = rise[i] // a raised car has as much room to move as before
@@ -273,7 +308,7 @@ function step(c: CarState, input: Input, set: Setup, ground: Ground, dt: number)
       const o = j * 0.42 * w.r / 2, y = ground.height(gx + sa * o, gz + ca * o, c.p[1]) - (w.r - Math.sqrt(w.r * w.r - o * o))
       if (y > high) { high = y; lean = o / w.r }
     }
-    if (ground.soft) { const e = ground.soft(gx, gz), dig = 1 + Math.min(0.5, w.slide * 0.06); w.sink += (e.sink * dig - w.sink) * Math.min(1, dt * 14); w.drag = e.drag * dig; high -= w.sink }
+    if (ground.soft) { const e = ground.soft(gx, gz), dig = 1 + Math.min(0.5, w.slide * 0.06); w.sink += (e.sink * dig - w.sink) * Math.min(1, dt * 14); w.drag = e.drag * dig; high -= w.sink; off += (e.off ?? 0) / 4 }
     const squash = high + w.r - w.h, load = squash > 0 ? Math.min(60e3, Math.max(0, TYRE_K * squash - TYRE_D * w.v)) : 0
     w.load = load; heavy += load
 
@@ -365,8 +400,10 @@ function step(c: CarState, input: Input, set: Setup, ground: Ground, dt: number)
   c.limit -= dt
   // drive control looks at how much of the rear tyres' grip is used, for pulling and cornering together
   const pulls = Math.max(W[2].k * W[2].load, W[3].k * W[3].load) * G1 > 0 ? Math.min(Math.max(W[2].use, W[3].use), 3) : 0
-  const spinning = (pulls - (set.help === 2 ? 0.7 : 0.85)) / (set.help === 2 ? 0.42 : 0.55)
-  const cutAim = set.help > 0 && pace + Math.abs(W[2].spin) > 1 ? clamp(spinning, 0, 1) : 0
+  // on grass and earth the wheels may spin a good deal while pulling away: there it helps, and the engine keeps its revs
+  const dig = off * (1 - ramp(9, 20, pace))
+  const spinning = (pulls - (set.help === 2 ? 0.7 : 0.85) - 1.3 * dig) / ((set.help === 2 ? 0.42 : 0.55) + 0.8 * dig)
+  const cutAim = set.help > 0 && pace + Math.abs(W[2].spin) > 1 ? clamp(spinning, 0, 1) * (1 - dig * (1 - ramp(2200, 3600, rpm))) : 0
   c.cut += (cutAim - c.cut) * Math.min(1, dt * (cutAim > c.cut ? 90 : 14))
   if (c.cut > 0.08 && c.gas > 0.2) c.working.tc = true
   const blip = c.shifting > 0 && c.next < c.gear ? 0.7 : 0
