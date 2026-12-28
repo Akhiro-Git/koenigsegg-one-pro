@@ -63,13 +63,15 @@ export function buildProbe(renderer: THREE.WebGPURenderer, o: { earth: THREE.Obj
     m.colorNode = lit(mix(vec3(0.115, 0.113, 0.11).mul(n1.w.mul(0.3).add(0.85)), vec3(0.42), edge.max(mid).mul(0.75)), dapple).mul(smoothstep(0.7, 2.7, under).mul(0.9).add(0.1))
     copy(o.road, m, ['position', 'normal', 'aAt'], (s) => !!s.geometry.getAttribute('aAt'))
   }
+  /** Houses and the like. In the paint of the car they are only seen while they are near. */
+  const stand: THREE.Mesh[] = []
   {
     const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }), t = attribute('aTint', 'vec3')
     m.maskNode = positionWorld.y.greaterThan(0) // what stands under water is not in the mirror
     // wood is told by its nearly white tint, which would be too light here
-    m.colorNode = lit(mix(t, t.mul(vec3(0.36, 0.23, 0.105)), step(0.3, t.y).mul(step(t.y, 1.5))), float(1))
+    m.colorNode = lit(mix(t, t.mul(vec3(0.36, 0.23, 0.105)), step(0.3, t.y).mul(step(t.y, 1.5))), float(1)).add(t.mul(step(2.5, t.y)).mul(mix(float(1.6), 0.6, light.night))) // lamps shine by themselves
     const still = o.places.filter((s) => !s.matrixAutoUpdate)
-    for (const l of squares(still, 300)) put(join(l.map((s) => s.geometry), ['position', 'normal', 'aTint'], l.map((s) => s.matrixWorld)), m)
+    for (const l of squares(still, 300)) { const c = put(join(l.map((s) => s.geometry), ['position', 'normal', 'aTint'], l.map((s) => s.matrixWorld)), m); c.geometry.computeBoundingSphere(); stand.push(c) }
     for (const s of o.places) if (s.matrixAutoUpdate) { const c = new THREE.Mesh(s.geometry, m); c.matrixAutoUpdate = false; c.matrix = c.matrixWorld = s.matrixWorld; c.matrixWorldAutoUpdate = false; scene.add(c) }
   }
   scene.add(o.trees)
@@ -90,11 +92,12 @@ export function buildProbe(renderer: THREE.WebGPURenderer, o: { earth: THREE.Obj
     /** The world upside down, as the lake shows it to this camera. */
     lake(cam: THREE.PerspectiveCamera) {
       flat.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), THREE.WebGPUCoordinateSystem, true)
-      if (cam.position.y > 60 || !flat.intersectsSphere(ball)) return
+      if (!flat.intersectsSphere(ball)) return
       cam.getWorldDirection(ahead)
       Object.assign(mirrorCam, { fov: cam.fov + 4, aspect: cam.aspect, near: 0.5, far: 16000 }); mirrorCam.updateProjectionMatrix()
       mirrorCam.position.set(cam.position.x, -cam.position.y, cam.position.z); mirrorCam.up.set(0, -1, 0)
       mirrorCam.lookAt(cam.position.x + ahead.x, -cam.position.y - ahead.y, cam.position.z + ahead.z); mirrorCam.updateMatrixWorld()
+      for (const c of stand) c.visible = true
       water.visible = small.visible = false; o.distant.visible = large.visible = true
       const was = renderer.getRenderTarget()
       renderer.setRenderTarget(lake.map); renderer.render(scene, mirrorCam); renderer.setRenderTarget(was)
@@ -107,6 +110,7 @@ export function buildProbe(renderer: THREE.WebGPURenderer, o: { earth: THREE.Obj
       o.cars.forEach((c, i) => { const s = others[i]; s.visible = Math.hypot(c.x - x, c.z - z) < 70; if (s.visible) { c.g.updateMatrixWorld(); s.matrix.copy(c.g.matrixWorld); s.matrixWorldNeedsUpdate = true } })
       if (camera.coordinateSystem !== renderer.coordinateSystem) { camera.coordinateSystem = renderer.coordinateSystem; camera.updateCoordinateSystem() }
       camera.updateMatrixWorld()
+      for (const c of stand) { const b = c.geometry.boundingSphere!; c.visible = b.center.distanceTo(camera.position) < b.radius + 60 }
       // two sides for every picture, opposite ones, so each side is new again after three of them
       const was = renderer.getRenderTarget(), faces = all ? [0, 1, 2, 3, 4, 5] : P.sides > 1 ? [turn * 2, turn * 2 + 1] : [ORDER[turn]]
       turn = (turn + 1) % (6 / P.sides)

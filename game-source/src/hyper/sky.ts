@@ -11,7 +11,7 @@ const AZ = Math.atan2(0.42, -0.9)
 
 export function buildSky(renderer: THREE.WebGPURenderer, size?: number) {
   const clouds = buildClouds(renderer, size), eye = new THREE.Vector3(START.x, START.y + 1.5, START.z)
-  const sun = new THREE.Vector3(), turn = uniform(0), max = uniform(24), tint = uniform(new THREE.Color(1, 1, 1)), disc = uniform(1), bounce = uniform(new THREE.Color())
+  const sun = new THREE.Vector3(), turn = uniform(0), max = uniform(24), tint = uniform(new THREE.Color(1, 1, 1)), disc = uniform(1), /** At night the last light of the evening in the photograph is held back. */ calm = uniform(0), bounce = uniform(new THREE.Color())
   const map = new THREE.Texture()
   map.wrapS = THREE.RepeatWrapping; map.generateMipmaps = false; map.minFilter = THREE.LinearFilter
   const had = new Map<string, Promise<HTMLImageElement | ImageBitmap>>(), load = (file: string) => { let p = had.get(file); if (!p) { p = new THREE.TextureLoader().loadAsync(`${BASE}${file}.webp`).then((t) => t.image as HTMLImageElement); had.set(file, p) } return p }
@@ -19,7 +19,8 @@ export function buildSky(renderer: THREE.WebGPURenderer, size?: number) {
   const look = Fn(([d]: N[]) => {
     const u = d.z.atan(d.x).div(2 * Math.PI).add(0.5).add(turn), v = d.y.clamp(-1, 1).asin().div(Math.PI).add(1 / 32).div(0.5 + 1 / 32).max(0.004)
     const c = texture(map, vec2(u, v)).level(0).rgb
-    return c.mul(c).mul(c).mul(max).mul(tint)
+    const l = c.mul(c).mul(c).mul(max).mul(tint)
+    return l.div(l.b.mul(calm).add(1))
   })
   /** The same with the clouds in front of it. */
   const full = Fn(([d]: N[]) => { const c = clouds.sample(d); return look(d).mul(c.w).add(c.xyz) })
@@ -47,7 +48,7 @@ export function buildSky(renderer: THREE.WebGPURenderer, size?: number) {
       const el = (s.elev * Math.PI) / 180
       sun.set(Math.cos(AZ) * Math.cos(el), Math.sin(el), Math.sin(AZ) * Math.cos(el))
       light.sun.value.copy(sun); light.sunColor.value.setRGB(...s.sun); light.sky.value.setRGB(...s.sky)
-      turn.value = s.u - 0.5 - AZ / (2 * Math.PI); max.value = s.max; tint.value.setRGB(...s.tint); disc.value = s.disc
+      turn.value = s.u - 0.5 - AZ / (2 * Math.PI); max.value = s.max; tint.value.setRGB(...s.tint); disc.value = s.disc; calm.value = s.file === 'sky_night' ? 16 : 0
       const E = [0, 1, 2].map((i) => (s.sun[i] * Math.sin(el) * 0.75 + s.sky[i]) / Math.PI), g = s.snow ? [0.6, 0.62, 0.66] : [0.27, 0.215, 0.12]
       bounce.value.setRGB(E[0] * g[0], E[1] * g[1], E[2] * g[2])
       await clouds.set(s, eye)

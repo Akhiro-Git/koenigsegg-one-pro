@@ -7,7 +7,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { light, noise, T, type N } from './kit'
 import { fire, FLASH, HUE } from './flame'
 import { lens } from './lens'
-import { LAMPS, TAIL } from './lamps'
+import { ANY, LAMPS, NEAR, TAIL } from './lamps'
 import type { Loose } from './loose'
 import { P } from './phone'
 import { mirrored } from './probe'
@@ -72,6 +72,15 @@ export function buildPost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, ca
       const off = place.sub(TAIL.a.xyz), rear = TAIL.a.xyz.add(TAIL.c.mul(off.dot(TAIL.c).clamp(-0.6, 0.6))).sub(place), r2 = rear.dot(rear).add(0.7)
       glow.addAssign(vec3(1, 0.022, 0.012).mul(TAIL.a.w.div(r2)).mul(n.dot(rear.div(r2.sqrt())).max(0)).mul(smoothstep(-0.05, 0.9, rear.dot(TAIL.b)).mul(0.5)))
       seen.addAssign(glow.min(60).mul(albedo.rgb.max(0.012)).div(Math.PI).mul(light.night))
+    })
+    // street lights and the like
+    If(ANY.greaterThan(0.5).and(some(d)).and(far.lessThan(260)), () => {
+      const shine = vec3(0).toVar()
+      for (const { a, b } of NEAR) {
+        const to = a.xyz.sub(place), l2 = to.dot(to).add(0.15), l = to.div(l2.sqrt()), edge = l2.div(a.w.mul(a.w)).oneMinus().max(0)
+        shine.addAssign(b.rgb.mul(edge.mul(edge).div(l2)).mul(mix(1, smoothstep(0.12, 0.8, l.y), b.w)).mul(n.dot(l).max(0).mul(0.82).add(0.18)))
+      }
+      seen.addAssign(shine.min(60).mul(albedo.rgb.max(0.012)).div(Math.PI))
     })
     // a sudden flame lights what is near it
     If(FLASH.w.greaterThan(0.01).and(far.lessThan(40)), () => { const to = FLASH.xyz.sub(place), l2 = to.dot(to).add(0.12); seen.addAssign(HUE.mul(FLASH.w).div(l2).mul(n.dot(to.div(l2.sqrt())).max(0).mul(0.8).add(0.2)).mul(albedo.rgb.max(0.02))) })

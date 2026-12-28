@@ -42,7 +42,7 @@ export function solid(near: (x: number, z: number) => Thing[]) {
         if (deep > 0) push(na * cos + nb * sin, nb * cos - na * sin, Math.min(deep, 0.7), ca * cos + cb * sin, cb * cos - ca * sin)
       }
       // twice, because being pushed out of one wall can lead into another
-      const low = m.p[1] - CENTRE.y
+      const low = m.p[1] - CENTRE.y + (ground.launch?.(m.p[0], m.p[2]) ? 0.7 : 0) // on a ramp its own sides don't count
       for (let n = 0; n < 2; n++) for (const h of walls.hits(x, z, sin, cos, low)) push(h.nx, h.nz, h.deep, h.lx, h.lz)
     }
     return { bump, scrape }

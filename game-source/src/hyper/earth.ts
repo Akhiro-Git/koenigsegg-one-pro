@@ -5,7 +5,7 @@ import { FINE } from './chart'
 import { P } from './phone'
 import { surveyed } from './survey'
 import { tracks } from './tracks'
-import { bare, flat, flats, HALF, height, landAt, LAKE, landHeight, landNet, marks, NET, onRoad, ramp, shore, STEP, stretches, VERGE } from './world'
+import { bare, flat, flats, HALF, height, landAt, LAKE, landHeight, landNet, marks, NET, onRoad, ramp, shore, SHOP, STEP, stretches, VERGE } from './world'
 const { attribute, vec2, vec3, vec4, float, texture, positionWorld, normalWorldGeometry, mix, smoothstep, textureLoad, ivec2, Fn, normalLocal, select, uniform } = T
 
 // ---- heights for the graphics card, one every metre, with the distance to the road beside each
@@ -105,7 +105,7 @@ export async function buildEarth(rest: (done: number) => Promise<void>) {
       const m = marks[Math.max(0, j)]
       SIDE.forEach((d, k) => {
         const o = (HALF + d) * s, x = m.x + m.dz * o, z = m.z - m.dx * o, c = onRoad(x, z), real = c && c.far > HALF + d - 1.5 && !(k && c.far < HALF + 0.2)
-        pos.push(x, k === 0 ? m.y + o * m.bank - 0.02 : height(x, z) + (k > M - 3 ? 0.03 : 0) - (real ? 0 : 0.4), z); far.push(Math.min(d, k ? (flat(x, z)?.d ?? 30) + 0.4 : 30))
+        pos.push(x, k === 0 ? m.y + o * m.bank - 0.02 : height(x, z) + (k > M - 3 ? 0.03 : 0) - (real ? 0 : 0.4) - (Math.abs(x - SHOP.x) < 6.5 && Math.abs(z - SHOP.z) < 8.6 ? 0.2 : 0), z); far.push(Math.min(d, k ? (flat(x, z)?.d ?? 30) + 0.4 : 30))
         if (i < list.length - 1 && k < M - 1) { const a = from + i * M + k, b = a + M; if (s > 0) index.push(a, b, a + 1, a + 1, b, b + 1); else index.push(a, a + 1, b, a + 1, b + 1, b) }
       })
     }) }

@@ -3,7 +3,7 @@
  * of houses. Each is a row of short pieces with a side. The car remembers on which side of a wall it is, so however fast it
  * hits, it is always pushed back to where it came from and never ends up in the middle or behind it.
  */
-import { EDGE, height, hop, marks, OUT, VIEW } from './world'
+import { CHURCH, EDGE, height, HOMES, hop, marks, OUT, RAMPS, SHOP, VIEW } from './world'
 
 export type Piece = { ax: number; az: number; bx: number; bz: number; /** half as thick as the wall */ r: number; high: number; line: number; /** nothing goes on here */ a: boolean; b: boolean }
 const CELL = 12, grid = new Map<number, Piece[]>(), key = (x: number, z: number) => Math.floor(x / CELL + 500) * 2000 + Math.floor(z / CELL + 500)
@@ -39,6 +39,23 @@ for (const [side, line, s] of [['left', 'lineL', 1], ['right', 'lineR', -1]] as 
   for (let k = 0; k <= 144; k++) { const a = (k / 72) * Math.PI; if (open(a)) { if (run.length > 1) barrier(run, 0.1, 1); run = [] } else run.push([VIEW.x + Math.sin(a) * R, VIEW.z + Math.cos(a) * R]) }
   if (run.length > 1) barrier(run, 0.1, 1)
 }
+
+// the sides and the back of the ramps, in steps, because they get higher
+for (const r of RAMPS) {
+  const at = (on: number, off: number): [number, number] => [r.x + Math.sin(r.yaw) * on + Math.cos(r.yaw) * off, r.z + Math.cos(r.yaw) * on - Math.sin(r.yaw) * off], w = r.wide / 2 - 0.12, tall = (on: number) => r.high * (1 + on / r.long) ** 1.35, first = -r.long * (1 - (0.35 / r.high) ** (1 / 1.35)), n = 4
+  for (const s of [-1, 1]) for (let k = 0; k < n; k++) { const a = first + ((-0.2 - first) * k) / n, b = first + ((-0.2 - first) * (k + 1)) / n; barrier([at(a, w * s), at(b, w * s)], 0.1, Math.max(0.24, tall(a) - 0.45)) }
+  barrier([at(-0.2, -w), at(-0.2, w)], 0.1, r.high - 0.5)
+}
+
+// the houses of the village and its church
+{
+  const box = (o: { x: number; z: number; yaw: number }, w: number, z0: number, z1: number) => { const s = Math.sin(o.yaw), c = Math.cos(o.yaw); barrier(([[-w, z0], [w, z0], [w, z1], [-w, z1]] as const).map(([a, b]) => [o.x + a * c + b * s, o.z + b * c - a * s]), 0.12, 9, true) }
+  for (const h of HOMES) box(h, h.wide / 2, -h.long / 2, h.long / 2)
+  box(CHURCH, 4.4, -9, 9); box(CHURCH, 2.6, 9, 14.2)
+}
+
+// the workshop is open at both ends
+for (const s of [-1, 1]) { const w = SHOP.wide / 2 - 0.15, l = SHOP.long / 2 - 0.15, g = SHOP.gate / 2; barrier([[SHOP.x + s * g, SHOP.z - l], [SHOP.x + s * w, SHOP.z - l], [SHOP.x + s * w, SHOP.z + l], [SHOP.x + s * g, SHOP.z + l]], 0.16, 9) }
 
 export type Hit = { nx: number; nz: number; deep: number; lx: number; lz: number }
 /** Looks after one car: a box of half this width and length. */

@@ -4,7 +4,7 @@ import { landOn } from './earth'
 import { light, noise, T, type N } from './kit'
 import { LAMPS, TAIL } from './lamps'
 import { P } from './phone'
-import { dice, HALF, height } from './world'
+import { dice, HALF, height, SHOP } from './world'
 const { attribute, vec2, vec3, vec4, float, varying, smoothstep, uniform, mix, abs, sin, cos, step, max, positionGeometry, cameraPosition, cameraViewMatrix, positionView, screenUV, texture, getViewPosition, hash } = T
 
 export type Kind = 'smoke' | 'clod' | 'leaf' | 'blade'
@@ -29,6 +29,8 @@ export function buildLoose() {
   const solid = new THREE.Mesh(g, new THREE.NodeMaterial())
   solid.frustumCulled = false; scene.add(solid)
 
+  /** 0 under the roof of the workshop, where nothing falls. */
+  const open = (w: N) => T.step(0, max(abs(w.x.sub(SHOP.x)).sub(SHOP.wide / 2 + 0.3), abs(w.z.sub(SHOP.z)).sub(SHOP.long / 2 + 1.4)).max(w.y.sub(SHOP.y + SHOP.high)))
   // ---- rain and snow fill a box that moves with the camera
   const FALL = [
     { count: 2600, box: [15, 10, 15], wide: 0.0015, blur: 0.018, sway: 0, seed: 11, kind: 0, thick: 0.42 },
@@ -71,7 +73,7 @@ export function buildLoose() {
       const p0 = S.xyz.mul(box).add(o.moved).add(vec3(sin(t.mul(S.w.add(0.7)).add(S.x.mul(40))), sin(t.mul(1.3).add(S.y.mul(40))).mul(0.3), cos(t.mul(S.w.add(0.6)).add(S.z.mul(40)))).mul(o.sway))
       const p = p0.sub(cameraPosition).div(box).fract().sub(0.5).mul(box), far = p.length(), way = o.run.mul(o.blur).mul(S.w.mul(0.5).add(0.75)), whole = way.length(), long = whole.min(snow ? whole.mul(0.25).add(0.75) : whole.mul(0.16).add(0.24)), line = way.div(whole.max(1e-5)), side = line.cross(p).normalize()
       // thinner than a dot of the screen it gets fainter instead
-      const size = S.y.mul(S.y).mul(1.6).add(0.55).mul(o.wide), least = far.mul(o.pixel).mul(0.62), wide = max(size, least), fade = smoothstep(o.box[0] / 2, o.box[0] * 0.3, far).mul((snow ? smoothstep(0.6, 1.5, far) : smoothstep(2.4, 5, far).mul(S.w.lessThan(o.share).select(1, 0)).mul(smoothstep(0.2, 0.7, noise(cameraPosition.add(p).xz.div(70).add(t.mul(0.05))).level(0).y).mul(0.8).add(0.35)))).mul(size.div(wide).pow(snow ? 0.7 : 0.8))
+      const size = S.y.mul(S.y).mul(1.6).add(0.55).mul(o.wide), least = far.mul(o.pixel).mul(0.62), wide = max(size, least), fade = smoothstep(o.box[0] / 2, o.box[0] * 0.3, far).mul((snow ? smoothstep(0.6, 1.5, far) : smoothstep(2.4, 5, far).mul(S.w.lessThan(o.share).select(1, 0)).mul(smoothstep(0.2, 0.7, noise(cameraPosition.add(p).xz.div(70).add(t.mul(0.05))).level(0).y).mul(0.8).add(0.35)))).mul(size.div(wide).pow(snow ? 0.7 : 0.8)).mul(open(cameraPosition.add(p)))
       m.positionNode = cameraPosition.add(p).add(side.mul(positionGeometry.x.mul(wide))).add(line.mul(positionGeometry.y.mul(long.mul(0.5).add(snow ? wide : 0.0))))
       const e = varying(positionGeometry.xy), f = varying(fade), round = varying(wide.div(long.mul(0.5).add(wide))), bright = varying(lit(cameraPosition.add(p), snow ? 0.3 : 0.2).mul(snow ? 1.25 : 1.35))
       // a drop shows the sky above it, a flake spreads its light over the way it went while the picture was taken
@@ -84,7 +86,7 @@ export function buildLoose() {
       const i = float(T.instanceIndex), m = new THREE.NodeMaterial(), clock = light.time.mul(2.6).add(hash(i.add(31))), turn = clock.floor(), age = clock.fract(), id = i.mul(3.1).add(turn.mod(97).mul(1511)), r = hash(id.add(5))
       const p = vec2(hash(id), hash(id.add(77))).mul(26).sub(cameraPosition.xz).div(26).fract().sub(0.5).mul(26).add(cameraPosition.xz), land = landOn(p), y = land.x, wide = age.sqrt().mul(0.045).add(0.008).mul(r.mul(0.7).add(0.6))
       m.positionNode = vec3(p.x.add(positionGeometry.x.mul(wide)), y.add(0.02), p.y.add(positionGeometry.y.mul(wide)))
-      const e = varying(positionGeometry.xy), a = varying(age), far = varying(p.distance(cameraPosition.xz)), on = varying(smoothstep(HALF + 0.05, HALF - 0.1, land.y)), l = e.length(), crown = smoothstep(0.26, 0, abs(l.sub(0.72))).add(smoothstep(0.35, 0, l).mul(smoothstep(0.35, 0, a))), alpha = crown.mul(a.oneMinus().pow(1.5)).mul(0.28).mul(on).mul(smoothstep(13, 6, far)).mul(smoothstep(-0.12, 0, behind()))
+      const e = varying(positionGeometry.xy), a = varying(age), far = varying(p.distance(cameraPosition.xz)), on = varying(smoothstep(HALF + 0.05, HALF - 0.1, land.y).mul(open(vec3(p.x, y, p.y)))), l = e.length(), crown = smoothstep(0.26, 0, abs(l.sub(0.72))).add(smoothstep(0.35, 0, l).mul(smoothstep(0.35, 0, a))), alpha = crown.mul(a.oneMinus().pow(1.5)).mul(0.28).mul(on).mul(smoothstep(13, 6, far)).mul(smoothstep(-0.12, 0, behind()))
       m.fragmentNode = vec4(varying(lit(vec3(p.x, y, p.y), 0.15)).mul(alpha), alpha)
       sheet(m); burst.material = m
     }

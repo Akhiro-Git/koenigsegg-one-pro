@@ -1,5 +1,5 @@
 /** The slow sums about the land, cut into strips of rows, so that several processor cores can share them. */
-import { bare, flat, flats, HALF, height, landAt, lush, marks, NET, onRoad, ramp, steep, VERGE, woods, landNet } from './world'
+import { bare, flat, flats, HALF, height, landAt, lush, marks, NET, onRoad, ramp, SHOP, steep, VERGE, woods, landNet } from './world'
 
 /** A height every metre, for the graphics card. */
 export const FINE = { w: 1804, h: 1704, x0: NET.x0, z0: NET.z0 }
@@ -38,7 +38,7 @@ export function fineRows(from: number, to: number) {
     done[n] = 1
     const q = flat(i + x0, j + z0), c = onRoad(i + x0, j + z0), o = bare(i + x0, j + z0) ?? 30
     if (!q || q.d > 9 || (c && c.far < HALF + 0.4)) continue
-    d[n * 2] = height(i + x0, j + z0); d[n * 2 + 1] = Math.min(c ? c.far : 30, HALF + Math.max(0, o + 0.2))
+    d[n * 2] = height(i + x0, j + z0); d[n * 2 + 1] = Math.min(c ? c.far : 30, HALF + Math.max(o < -0.8 && Math.abs(i + x0 - SHOP.x) < 6 && Math.abs(j + z0 - SHOP.z) < 9 ? -1 : 0, o + 0.2))
   }
   return d
 }

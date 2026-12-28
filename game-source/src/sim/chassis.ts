@@ -66,7 +66,7 @@ const ASLEEP = [[600, 330], [2000, 470], [4000, 560], [6500, 560], [8250, 470], 
 const BOOSTED = [[1500, 0], [2500, 300], [3500, 640], [5000, 790], [6000, 811], [7500, 740], [8250, 640]]
 
 export type Input = { gas: number; brake: number; steer: number; hand: boolean; up?: boolean; down?: boolean; exact?: boolean; guide?: number } // exact: the steering comes from a real wheel or a stick
-export type Ground = { height: (x: number, z: number, y?: number) => number; grip: (x: number, z: number, tyre: { wet: number; snow: number }, speed: number) => number; soft?: (x: number, z: number) => { sink: number; drag: number } }
+export type Ground = { height: (x: number, z: number, y?: number) => number; grip: (x: number, z: number, tyre: { wet: number; snow: number }, speed: number) => number; soft?: (x: number, z: number) => { sink: number; drag: number }; /** On a ramp, from where the car may fly. */ launch?: (x: number, z: number) => boolean }
 
 export type Wheel = {
   x: number; z: number; r: number // place on the car, and size
@@ -92,6 +92,7 @@ export function makeCar(x: number, z: number, yaw: number, ground: Ground, sizes
     revs: IDLE / RPM, boost: 0, gear: 1, next: 1, shifting: 0, since: 9, hold: 1, cut: 0, limit: 0, clutch: 0, // gear -1 is reverse
     speed: 0, slip: 0, yaw, push: 0, side: 0, // along the nose, sideways to the left, and the g-forces
     wing: 0, downF: 0, downR: 0, drag: 0, scrape: 0, thump: 0,
+    fly: 0, // above 0 from a ramp until the car is safely back on the ground
     working: { abs: false, tc: false, esc: false },
   }
 }
@@ -103,9 +104,11 @@ export function driveCar(c: CarState, input: Input, set: Setup, ground: Ground, 
   c.scrape = c.thump = 0
   c.working.abs = c.working.tc = c.working.esc = false
   gearbox(c, input, set, dt)
-  upright(c, ground, dt)
+  const up = ground.launch?.(c.p[0], c.p[2]) ?? false
+  if (up) { if (c.speed > 6) c.fly = 1 } else if (c.fly && c.wheels.filter((w) => w.load > 0).length > 2) c.fly = Math.max(0, c.fly - dt * 3)
+  if (!up && !c.fly) upright(c, ground, dt)
   for (let i = 0; i < n; i++) step(c, input, set, ground, h)
-  settle(c, ground, dt)
+  if (c.fly) glide(c, ground, dt, up); else if (!up) settle(c, ground, dt)
 }
 
 /**
@@ -120,6 +123,27 @@ function settle(c: CarState, ground: Ground, dt: number) {
   c.v[1] -= G * 1.1 * loose * dt
   const calm = Math.exp(-3.2 * loose * dt)
   c.w[0] *= calm; c.w[2] *= calm; c.w[1] *= Math.exp(-1.2 * loose * dt)
+}
+
+/**
+ * A jump from a ramp. The car flies as far as its speed carries it, its nose follows the way it flies, and it is caught softly
+ * just above the land, so that it comes down on its wheels and stays there.
+ */
+function glide(c: CarState, ground: Ground, dt: number, up: boolean) {
+  const loose = c.wheels.filter((w) => w.load <= 0).length / 4, [x, y, z] = c.p, vh = Math.hypot(c.v[0], c.v[2]), t = 0.12
+  c.v[1] = Math.min(c.v[1], 11)
+  if (up || !loose) return
+  const here = ground.height(x, z, y), ahead = ground.height(x + c.v[0] * t, z + c.v[2] * t, y), slope = clamp((ahead - here) / t, -14, 10), free = y - HIGH - here
+  if (loose === 1 && free > 0.4) c.v[1] -= G * 0.12 * dt
+  // the closer to the land, the slower it comes down on it
+  const fall = slope - 2.4 - 7 * Math.max(0, free), low = c.v[1] < fall && free < 1.6
+  if (low) c.v[1] += (fall - c.v[1]) * Math.min(1, dt * 30)
+  if (loose < 1 && free < 0.3 && c.v[1] > slope + 0.8) c.v[1] += (slope + 0.8 - c.v[1]) * Math.min(1, dt * 14)
+  const nose = Math.asin(clamp(2 * (c.q[1] * c.q[2] - c.q[3] * c.q[0]), -1, 1)), tip = Math.asin(clamp(2 * (c.q[0] * c.q[1] + c.q[3] * c.q[2]), -1, 1)), near = clamp(1 - free / 3, 0, 1)
+  const way = Math.atan2(c.v[1] * (1 - near) * 0.8 + slope * near, Math.max(8, vh)), k = Math.min(1, dt * 9 * loose)
+  c.w[0] += ((nose - way) * 4.5 - c.w[0]) * k
+  c.w[2] += (-tip * 5 - c.w[2]) * k
+  c.w[1] *= Math.exp(-1.5 * loose * dt)
 }
 
 /** On a steep slope or after a jump the car comes back onto its wheels instead of rolling over. */

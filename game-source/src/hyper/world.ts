@@ -167,6 +167,49 @@ for (let i = COUNT; i < marks.length - 1; i += 100) stretches.push(Array.from({ 
 /** Whether a place beside mark `i` lies on, or close to, the other road. */
 export const meets = (i: number, x: number, z: number, room: number) => { for (const j of near.get(key(x, z)) ?? []) if (j < COUNT !== i < COUNT) { const m = marks[j]; if ((m.x - x) ** 2 + (m.z - z) ** 2 < (HALF + room) ** 2) return true } return false }
 
+// ---- wooden ramps to jump from
+/** `x, z` is the middle of the end where the car takes off, `yaw` the way it flies, `high` how far that end is above the land. */
+export type Ramp = { x: number; z: number; yaw: number; long: number; wide: number; high: number }
+export const RAMPS: Ramp[] = [
+  { x: -61.6, z: 89.1, yaw: 0, long: 12, wide: 5, high: 1.35 }, // the first straight, above the lake
+  { x: 229.7, z: 464.3, yaw: 4.71, long: 15, wide: 6, high: 2.1 }, // the golden fields
+  { x: 555.3, z: -88.8, yaw: 5.89, long: 14, wide: 5.4, high: 1.9 }, // from the mountain road over the bend below it
+  { x: 592.3, z: -382.1, yaw: 4.71, long: 13, wide: 5, high: 1.6 }, // on the pass
+  { x: -106.5, z: -513.6, yaw: 5.1, long: 15, wide: 6, high: 2 }, // down to the shore
+  { x: -100.1, z: -374.5, yaw: 0.39, long: 12, wide: 5, high: 1.5 },
+]
+/** Where a place is as seen from a ramp: how far past its end, and how far to the left. */
+export const seen = (r: Ramp, x: number, z: number) => { const dx = x - r.x, dz = z - r.z, s = Math.sin(r.yaw), c = Math.cos(r.yaw); return { on: dx * s + dz * c, off: dx * c - dz * s } }
+/** The way up to a ramp and the place to land have to stay free. */
+export const clear = (x: number, z: number, room: number) => RAMPS.some((r) => { const p = seen(r, x, z); return p.on > -64 && p.on < 105 && Math.abs(p.off) < room + Math.max(0, p.on) * 0.05 })
+
+/** The workshop beside the first straight. One drives in at one end and out at the other, along its z axis. */
+export const SHOP = { x: -23.5, z: -26, y: 3.55, yaw: 0, wide: 10.4, long: 16, high: 4.7, gate: 5.8 }
+
+// ---- a small village between the lake and the mountain, best seen from the viewpoint
+/** The street through it. */
+export const STREET: [number, number][] = [[-36, 45], [4, 52], [38, 66], [64, 92], [78, 126], [74, 162], [52, 194], [20, 214], [-14, 222], [-40, 224]]
+export type Home = { x: number; z: number; yaw: number; wide: number; long: number; tall: number; seed: number }
+export const CHURCH = { x: 104, z: 120, yaw: -Math.PI / 2 }
+export const HOMES: Home[] = []
+{
+  const r = dice(515), all: { x: number; z: number; dx: number; dz: number }[] = []
+  for (let i = 1; i < STREET.length - 2; i++) { const [a, b] = [STREET[i], STREET[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let d = 0; d < l; d += 1) all.push({ x: a[0] + ((b[0] - a[0]) * d) / l, z: a[1] + ((b[1] - a[1]) * d) / l, dx: (b[0] - a[0]) / l, dz: (b[1] - a[1]) / l }) }
+  for (const [out, gap, share] of [[11.5, 15, 0.92], [29, 18, 0.7], [47, 22, 0.42]] as const) for (const side of [-1, 1]) for (let i = 4; i < all.length; i += gap) {
+    const p = all[Math.min(all.length - 1, i + Math.floor((r() - 0.5) * 5))], o = out + (r() - 0.3) * 3.5, x = p.x + p.dz * o * side, z = p.z - p.dx * o * side, turn = r() < 0.3 ? Math.PI / 2 : 0, h = { x, z, yaw: Math.atan2(-p.dz * side, p.dx * side) + turn + (r() - 0.5) * 0.16, wide: 6.6 + r() * 2, long: 8.6 + r() * 3.4, tall: 4.7 + r() * 1.2, seed: Math.floor(r() * 1e6) }
+    if (r() > share || all.some((q) => Math.hypot(q.x - x, q.z - z) < 9.8) || HOMES.some((q) => Math.hypot(q.x - x, q.z - z) < 14.5) || Math.hypot(CHURCH.x - x, CHURCH.z - z) < 24 || marks.some((m) => Math.hypot(m.x - x, m.z - z) < 26)) continue
+    HOMES.push(h)
+  }
+}
+/** Whether something as wide as this would stand in or close to a house of the village. */
+export const inVillage = (x: number, z: number, room: number) => x > -60 && x < 170 && z > 0 && z < 280 && (HOMES.some((h) => Math.hypot(h.x - x, h.z - z) < room + 5) || Math.hypot(CHURCH.x - x, CHURCH.z - z) < room + 14)
+
+/** Whether something this high would stand between the viewpoint and the village. */
+export function inTheWay(x: number, z: number, top: number) {
+  const dx = x - VIEW.x, dz = z - VIEW.z, d = Math.hypot(dx, dz), a = Math.atan2(dz, -dx)
+  return d > 60 && d < 640 && a > 0.24 && a < 0.6 && top > VIEW.y + 2 - (VIEW.y - 11) * (d / 790)
+}
+
 // ---- gravel tracks and level places away from the road
 type Flat = { x: number; z: number; y: number; half: number; to?: { x: number; z: number; y: number } }
 /** Points every two metres along the tracks, and the middles of the level places. */
@@ -192,6 +235,16 @@ export const climb: { x: number; z: number; y: number }[] = []
   lay([from(-60, 146, 0.2), from(-62, 146, 6), [-72, 149, 5.0], [HOUSE.x + 6, HOUSE.z - 4, HOUSE.y]], 1.7)
   flats.push({ x: HOUSE.x, z: HOUSE.z, y: HOUSE.y, half: HOUSE.r })
   lay([[HOUSE.x - 9, HOUSE.z + 1, HOUSE.y], own(-114, 160), own(-130, 162), own(JETTY.x + 9, JETTY.z + 2), [JETTY.x + 1.6, JETTY.z + 1.2, land0(JETTY.x + 1.6, JETTY.z + 1.2)]], 0.85)
+  // the village street: off the avenue, through the houses and back to the road
+  lay([from(STREET[0][0], STREET[0][1], 0.2), from(STREET[0][0], STREET[0][1], 5), ...STREET.slice(1, -1).map(([x, z]) => own(x, z)), from(STREET.at(-1)![0], STREET.at(-1)![1], 5), from(STREET.at(-1)![0], STREET.at(-1)![1], 0.2)], 2.9)
+  // through the workshop, from the road and back to it
+  lay([from(-38, -88, 0.2), from(-38, -84, 5), [-29, -64, SHOP.y + 0.15], [SHOP.x, -47, SHOP.y], [SHOP.x, SHOP.z, SHOP.y], [SHOP.x, -5, SHOP.y], [-29, 12, SHOP.y - 0.2], from(-38, 31, 5), from(-38, 35, 0.2)], 2.9)
+  for (const d of [-6.5, 6.5]) flats.push({ x: SHOP.x, z: SHOP.z + d, y: SHOP.y, half: 9.5 })
+  // a track leads up to every ramp
+  for (const r of RAMPS) {
+    const at = (d: number): [number, number, number] => own(r.x + Math.sin(r.yaw) * d, r.z + Math.cos(r.yaw) * d), [x, z] = at(-58), start = from(x, z, 0.2)
+    lay([...(Math.hypot(start[0] - x, start[1] - z) < 14 ? [start, from(x, z, 4)] : []), at(-40), at(-26), at(-r.long), at(2)], 2.5)
+  }
 }
 const flatNear = new Map<number, Flat[]>()
 for (const f of flats) { const n = Math.ceil((f.half + 11) / CELL); for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) { const k = key(f.x + a * CELL, f.z + b * CELL), l = flatNear.get(k); if (l) l.push(f); else flatNear.set(k, [f]) } }
@@ -215,7 +268,8 @@ export function flat(x: number, z: number) {
 }
 /** The same, but the ground around the house is a lawn: only the house itself and the tracks are bare. */
 export function bare(x: number, z: number) {
-  const f = flat(x, z)
+  const f = flat(x, z), hall = Math.max(Math.abs(x - SHOP.x) - SHOP.wide / 2, Math.abs(z - SHOP.z) - SHOP.long / 2)
+  if (hall < 0.6) return hall - 1.4 // nothing grows in the workshop
   if (!f) return
   const dx = x - HOUSE.x, dz = z - HOUSE.z
   if (dx * dx + dz * dz > (HOUSE.r + 1) ** 2) return f.d
@@ -258,6 +312,7 @@ export const steep = (x: number, z: number) => Math.hypot(landHeight(x + 3, z) -
 {
   const run = (side: 'left' | 'right', s: number) => {
     const want = marks.map((m, i) => {
+      if (clear(m.x + m.dz * s * HALF, m.z - m.dx * s * HALF, 7)) return 0
       if ([0.4, 3, 6].some((o) => meets(i, m.x + m.dz * s * (HALF + o), m.z - m.dx * s * (HALF + o), 2.5))) return 0
       // here and there a low wall of stones, where the lake road comes close to the water
       if (m.part === 'round') return s < 0 === (shore(m.x + m.dz * 5, m.z - m.dx * 5) > shore(m.x, m.z)) && shore(m.x, m.z) < 10.8 ? 3 : 0
@@ -275,6 +330,8 @@ export const OUT = HALF + 4.7
 {
   // they come and go in long pieces, with a gate now and then, and only where the land beside the road is fairly level
   const want = (m: Mark, side: 'left' | 'right', s: number, i: number) => {
+    if (clear(m.x + m.dz * s * OUT, m.z - m.dx * s * OUT, 7)) return 0
+    { const f = flat(m.x + m.dz * s * OUT, m.z - m.dx * s * OUT); if (f && f.d < 1.4) return 0 }
     if (m[side] || meets(i, m.x + m.dz * s * OUT, m.z - m.dx * s * OUT, 3)) return 0
     if (i < COUNT && m.s > GROVE.from - 4 && m.s < GROVE.to + 4) return 0
     const block = Math.floor(m.s / 170 + (s > 0 ? 0.5 : 0)), r = hash(block * 3.1 + s * 7.7, 4.2), x = m.x + m.dz * s * OUT, z = m.z - m.dx * s * OUT, part = m.part, gate = (m.s / 170 + (s > 0 ? 0.5 : 0)) % 1
@@ -371,14 +428,35 @@ export function footing(x: number, z: number) {
   const y = landHeight(x, z)
   return { out, mud: out * ramp(1.5, 0.75, y), under: Math.max(0, -y) }
 }
+/** How high the boards of a ramp lie here, if there is one. They bend up gently and end in the air. */
+export function deck(x: number, z: number) {
+  for (const r of RAMPS) {
+    if ((x - r.x) ** 2 + (z - r.z) ** 2 > 300) continue
+    const { on, off } = seen(r, x, z)
+    if (on < -r.long || on > 0 || Math.abs(off) > r.wide / 2) continue
+    return plank(r, on)
+  }
+}
+const ends = new Map<Ramp, [number, number]>()
+/** The height of a ramp's boards so far (0 or less) from its end. */
+export function plank(r: Ramp, on: number) {
+  let e = ends.get(r)
+  if (!e) { const y = (d: number) => height(r.x + Math.sin(r.yaw) * d, r.z + Math.cos(r.yaw) * d); e = [y(-r.long), y(0)]; ends.set(r, e) }
+  const t = 1 + on / r.long
+  return e[0] + (e[1] - e[0]) * t + r.high * t ** 1.35 + 0.03
+}
 const rough = (x: number, z: number) => 0.011 * Math.sin(x * 1.13 + z * 0.47) * Math.sin(z * 0.97 - x * 0.29) + 0.006 * Math.sin(x * 2.3 - z * 1.7)
+const land = (x: number, z: number) => { const c = onRoad(x, z), out = c ? ramp(HALF + 0.3, HALF + 2.5, c.far) : 1; return height(x, z) + bumps(x, z) + (out && out * ((flat(x, z)?.d ?? 1) < 0 ? 0.35 : 1) * rough(x, z)) }
 export const ground: Ground = {
-  height: (x, z) => { const c = onRoad(x, z), out = c ? ramp(HALF + 0.3, HALF + 2.5, c.far) : 1; return height(x, z) + bumps(x, z) + (out && out * ((flat(x, z)?.d ?? 1) < 0 ? 0.35 : 1) * rough(x, z)) },
+  height: (x, z) => { const up = deck(x, z), y = land(x, z); return up !== undefined && up > y ? up : y },
+  launch: (x, z) => deck(x, z) !== undefined,
   soft: (x, z) => {
+    if (deck(x, z) !== undefined) return { sink: 0.02 * road.snow, drag: 0.02 * road.snow }
     const f = footing(x, z), wet = road.wet * (1 - f.mud)
     return { sink: f.out * (0.008 + 0.02 * wet) + 0.05 * f.mud + 0.03 * road.snow * (f.out * 0.8 + 0.2), drag: f.out * (0.03 + 0.03 * wet) + 0.11 * f.mud + 0.03 * road.snow + Math.min(0.5, f.under * 0.7) }
   },
   grip: (x, z, tyre) => {
+    if (deck(x, z) !== undefined) return 0.9 * (1 - 0.25 * road.wet) * (1 - 0.45 * (1 - tyre.snow) * road.snow)
     const c = onRoad(x, z)
     if (!c || c.far > HALF + 0.3) return ((flat(x, z)?.d ?? 1) < 0 ? 0.8 : 0.6) * (1 - 0.32 * footing(x, z).mud) * (1 - 0.3 * road.wet) * (1 - 0.45 * (1 - tyre.snow) * road.snow)
     const g = 1 - (1 - tyre.wet) * road.wet
@@ -409,4 +487,23 @@ export function guide(x: number, z: number, yaw: number, speed: number, steer: n
   if (Math.abs(off) > 0.5) return 0
   const bend = way > 0 ? at.bend : -m.bend, turn = speed * bend * 0.75 + off * (steer ? 0.5 : 2.2)
   return Math.atan((turn * 2.754 * (1 + (speed * speed) / 3200)) / speed) * k * (1 - ramp(0.3, 0.5, Math.abs(off)))
+}
+
+/** Street lights: tall ones on the way up the mountain and by the house, low lanterns along the track to the viewpoint. `yaw` is where the arm points. */
+export type Post = { x: number; z: number; y: number; yaw: number; low: boolean }
+export const POSTS: Post[] = []
+{
+  const put = (x: number, z: number, y: number, yaw: number, low: boolean) => { if (clear(x, z, 5)) return; if (!low && POSTS.some((p) => Math.hypot(p.x - x, p.z - z) < 22)) return; POSTS.push({ x, z, y, yaw, low }) }
+  const along = (from: number, to: number, gap: number, side: number, out: number) => {
+    for (let s = from; s <= to; s += gap) { const i = Math.round(s / STEP) % COUNT, m = marks[i], x = m.x + m.dz * side * (HALF + out), z = m.z - m.dx * side * (HALF + out), f = flat(x, z); if (meets(i, x, z, 2) || (f && f.d < 1)) continue; put(x, z, m.y, Math.atan2(-m.dz * side, m.dx * side), false) }
+  }
+  along(1494, 2326, 39, 1, 2.05)
+  along(352, 470, 39, -1, 1.7)
+  // in the village
+  for (let i = 1; i < STREET.length - 1; i++) { const [x, z] = STREET[i], [ax, az] = STREET[i - 1], [bx, bz] = STREET[i + 1], l = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / l, dz = (bz - az) / l, k = i % 2 ? 1 : -1, X = x + dz * k * 4.3, Z = z - dx * k * 4.3; put(X, Z, landAt(x, z), Math.atan2(-dz * k, dx * k), false) }
+  for (let i = 12; i < climb.length - 9; i += 13) {
+    const a = climb[i - 1], b = climb[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / l, dz = (b.z - a.z) / l, k = i % 26 === 12 ? 1 : -1
+    // on the side that is free, a little outside the gravel
+    for (const s of [k, -k]) { const o = 3.4 + 1.1 * (1 - ramp(12, 26, Math.hypot(climb[i].x - 852, climb[i].z + 414))), x = climb[i].x + dz * s * o, z = climb[i].z - dx * s * o, c = onRoad(x, z); if ((c && c.far < HALF + 1.5) || flat(x, z)!.d < 0.4) continue; put(x, z, climb[i].y, Math.atan2(-dz * s, dx * s), true); break }
+  }
 }

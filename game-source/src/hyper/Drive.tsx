@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import * as THREE from 'three/webgpu'
 import { CAR } from '../brand'
 import { ACCENTS, DEFAULT_SPEC, PAINTS, WHEELS, type Spec } from '../car/options'
@@ -7,20 +7,26 @@ import { driveSound } from '../drive/engine'
 import { watchKeys } from '../drive/keys'
 import { grabView, settleView, view, watchView } from '../drive/view'
 import { CENTRE, LIMIT, makeCar, TOP, type CarState, type Input, type Setup } from '../sim/chassis'
-import { savedSetup } from '../sim/Garage'
+import { keepSetup, savedSetup } from '../sim/Garage'
 import { watchPads } from '../sim/pad'
 import { Thumbs } from '../sim/Thumbs'
 import { burn, crackle, ignite } from './flame'
+import { Garage } from './Garage'
+import { makeHorn, type Horn } from './horn'
 import { inside } from './inside'
+import { keepLook, savedLook, type Look } from './look'
 import { Menu, Touch } from './Menu'
 import { BY_HAND, GL, keepLevel, LEVEL, LIGHT, PHONE, type Level } from './level'
+import { Music, musicKey } from './Music'
 import { P } from './phone'
+import { aimShot, openShot, Photo } from './Photo'
 import { rolling } from './roll'
 import { buildStage } from './stage'
+import { ears } from './traffic'
 import { after, HOUR, SKY, type Air } from './weather'
 import { nearestRoad } from './rescue'
 import { solid, type Thing } from './solid'
-import { COUNT, ground, guide, marks, onRoad, road, START } from './world'
+import { COUNT, ground, guide, marks, onRoad, RAMPS, road, SHOP, START, VIEW } from './world'
 
 type Stage = Awaited<ReturnType<typeof buildStage>>
 const q = new URLSearchParams(location.search), HOLD = q.has('hold')
@@ -34,7 +40,7 @@ const place = ((): Place | null => { try { const v = sessionStorage.getItem(PLAC
 /** A phone that runs out of memory closes the page without a word. The note that loading had begun is then still there the next time. */
 const NOTE = 'phone-loading', note = (on: boolean) => { if (PHONE) try { if (on) sessionStorage.setItem(NOTE, '1'); else sessionStorage.removeItem(NOTE) } catch { /* then nothing is noticed */ } }
 const gaveUp = () => { try { return PHONE && sessionStorage.getItem(NOTE) === '1' } catch { return false } }
-const KEYS = [['Drive', 'W or ↑'], ['Steer', 'A D or ← →'], ['Brake and reverse', 'S or ↓'], ['Handbrake', 'Space'], ['Driver’s seat', 'C'], ['Look around', 'Move the mouse'], ['Free the mouse', 'Esc'], ['Weather', 'T'], ['Time of day', 'N'], ['Graphics', 'L'], ['Frames a second', 'F'], ['Back to the road', 'R']]
+const KEYS = [['Drive', 'W or ↑'], ['Steer', 'A D or ← →'], ['Brake and reverse', 'S or ↓'], ['Handbrake', 'Space'], ['Driver’s seat', 'C'], ['Look around', 'Move the mouse'], ['Free the mouse', 'Esc'], ['Horn', 'H'], ['Photo mode', 'P'], ['Music', 'M'], ['Weather, time of day', 'T, N'], ['Graphics, frames a second', 'L, F'], ['Back to the road', 'R']]
 const PARKED: Input = { gas: 0, brake: 0, steer: 0, hand: false }, ease = (k: number, dt: number) => 1 - Math.exp(-k * dt)
 const REV = LIMIT / (60 / (2 * Math.PI)), EYE = new THREE.Vector3(0.345, 0.905, -0.12)
 const link = 'min-h-11 cursor-pointer underline-offset-4 hover:underline'
@@ -79,7 +85,7 @@ function Quip({ text }: { text: string }) {
 }
 
 function Map({ to }: { to: React.RefObject<SVGCircleElement | null> }) {
-  return <svg viewBox="-190 -620 1520 1160" className={PHONE ? 'pointer-events-none absolute top-[calc(4rem+env(safe-area-inset-top))] left-[max(1rem,env(safe-area-inset-left))] h-20 opacity-90 drop-shadow' : 'absolute top-20 right-8 h-44 opacity-90 drop-shadow'} aria-hidden="true"><path d={`M${marks.filter((_, i) => i < COUNT && i % 6 === 0).map((m) => `${-m.x + 660} ${-m.z - 60}`).join('L')}ZM${marks.filter((_, i) => i >= COUNT && (i % 6 === 0 || i === marks.length - 1)).map((m) => `${-m.x + 660} ${-m.z - 60}`).join('L')}`} fill="none" stroke="#fff" strokeWidth="16" strokeLinejoin="round" /><circle ref={to} r="30" fill="#b9ff2e" stroke="#111" strokeWidth="8" /></svg>
+  return <svg viewBox="-190 -620 1520 1160" className={PHONE ? 'pointer-events-none absolute top-[calc(4rem+env(safe-area-inset-top))] left-[max(1rem,env(safe-area-inset-left))] h-20 opacity-90 drop-shadow' : 'absolute top-20 right-8 h-44 overflow-visible opacity-90 drop-shadow'} aria-hidden="true"><path d={`M${marks.filter((_, i) => i < COUNT && i % 6 === 0).map((m) => `${-m.x + 660} ${-m.z - 60}`).join('L')}ZM${marks.filter((_, i) => i >= COUNT && (i % 6 === 0 || i === marks.length - 1)).map((m) => `${-m.x + 660} ${-m.z - 60}`).join('L')}`} fill="none" stroke="#fff" strokeWidth="16" strokeLinejoin="round" />{RAMPS.map((q) => <path key={q.x} d={`M${-q.x + 660} ${-q.z - 60 - 27}l25 44h-50z`} fill="#fff" stroke="#111" strokeWidth="6" />)}{[[SHOP, 'Workshop', 1], [VIEW, 'View', -1]].map(([at, name, side]) => { const { x, z } = at as { x: number; z: number }; return <g key={name as string}><rect x={-x + 660 - 26} y={-z - 60 - 26} width="52" height="52" rx="8" fill="#fff" stroke="#111" strokeWidth="8" />{!PHONE && <text x={-x + 660 + 44 * (side as number)} textAnchor={side === 1 ? 'start' : 'end'} y={-z - 60 + 30} fill="#fff" fontSize="88" fontWeight="600">{name as string}</text>}</g> })}<circle ref={to} r="30" fill="#b9ff2e" stroke="#111" strokeWidth="8" /></svg>
 }
 
 /** How far the loading is. The bar is moved by the graphics card, so it glides on while the page is busy. */
@@ -92,9 +98,11 @@ function Loading({ what, done }: { what: string; done: number }) {
 
 export function Drive() {
   const box = useRef<HTMLDivElement>(null), [load, setLoad] = useState({ what: 'Loading', done: 0.02 }), [ready, setReady] = useState(false), [failed, setFailed] = useState(''), [crashed, setCrashed] = useState(gaveUp), [going, setGoing] = useState(false), [quip, setQuip] = useState({ text: '', n: 0 }), [heard, setHeard] = useState(savedSound), [meter, setMeter] = useState(q.has('fps')), [level, setLevel] = useState<Level>(LEVEL), [air, setAir] = useState<Air>(() => { if (place) return place.air; const s = q.get('sky'), h = q.get('hour'); return { sky: s && Object.hasOwn(SKY, s) ? (s as Air['sky']) : 'clear', hour: h && Object.hasOwn(HOUR, h) ? (h as Air['hour']) : 'day' } }), [seat, setSeat] = useState<'chase' | 'driver'>(place?.seat ?? (q.get('seat') === 'driver' ? 'driver' : 'chase'))
-  const stage = useRef<Stage>(null), live = useRef({ going, seat, level, air }), speed = useRef<HTMLSpanElement>(null), gear = useRef<HTMLSpanElement>(null), revs = useRef<HTMLDivElement>(null), fps = useRef<HTMLSpanElement>(null), dot = useRef<SVGCircleElement>(null)
+  const stage = useRef<Stage>(null), live = useRef({ going, seat, level, air, photo: false, garage: false, horn: 'sport' as Horn }), speed = useRef<HTMLSpanElement>(null), gear = useRef<HTMLSpanElement>(null), revs = useRef<HTMLDivElement>(null), fps = useRef<HTMLSpanElement>(null), dot = useRef<SVGCircleElement>(null)
   const ctx = useRef<AudioContext>(null), sound = useRef<ReturnType<typeof driveSound>>(null), reset = useRef(() => {}), chosenLevel = useRef(BY_HAND), later = useRef(0), kept = useRef<Level>(LEVEL)
-  live.current = { going, seat, level, air }
+  const [look, setLook] = useState<Look>(() => savedLook(chosen())), [tyre, setTyre] = useState(() => savedSetup().tyre), [garage, setGarage] = useState(false), [photo, setPhoto] = useState(false), [music, setMusic] = useState(false)
+  const horn = useRef<ReturnType<typeof makeHorn>>(null), honking = useRef(false), game = useRef<ReturnType<typeof play>>(null), grab = useRef<(() => void) | null>(null)
+  live.current = { going, seat, level, air, photo, garage, horn: look.horn }
 
   useEffect(() => {
     if (crashed) return
@@ -110,22 +118,26 @@ export function Drive() {
       const lost = () => { if (stop) return; s.renderer.setAnimationLoop(null); setGoing(false); setFailed(`The ${PHONE ? 'phone' : 'computer'} stopped the graphics, perhaps because the memory ran out. Reload the page to drive on.`) }
       ;(s.renderer.backend as unknown as { device?: GPUDevice }).device?.lost.then((why) => { if (why.reason !== 'destroyed') lost() })
       canvas.addEventListener('webglcontextlost', lost)
-      stage.current = s; s.car.dress(chosen())
+      stage.current = s; s.car.dress(savedLook(chosen()))
       const fit = () => s.size(innerWidth, innerHeight, Math.min(devicePixelRatio, P.dots))
       fit(); addEventListener('resize', fit)
-      const g = play(s, (text) => setQuip((q) => ({ text, n: q.n + 1 }))), keys = watchKeys(() => g.back(), () => setAir((a) => ({ ...a, hour: after(HOUR, a.hour) })), () => setAir((a) => ({ ...a, sky: after(SKY, a.sky) })), () => {}), pad = watchPads((w) => { if (w === 'back') g.back(); if (w === 'seat') setSeat((v) => (v === 'chase' ? 'driver' : 'chase')) }), unwatch = watchView(el, () => !PHONE && live.current.going)
-      reset.current = g.back
+      const g = play(s, (text) => setQuip((q) => ({ text, n: q.n + 1 })), setGarage), keys = watchKeys(() => { if (!live.current.photo) g.back() }, () => setAir((a) => ({ ...a, hour: after(HOUR, a.hour) })), () => setAir((a) => ({ ...a, sky: after(SKY, a.sky) })), () => { if (!musicKey('toggle')) setMusic((v) => !v) }), pad = watchPads((w) => { if (w === 'back') g.back(); if (w === 'horn') { ears.horn = 0.5; if (ctx.current?.state === 'running') horn.current?.toot(live.current.horn) } if (w === 'radio') musicKey('toggle'); if (w === 'seat') setSeat((v) => (v === 'chase' ? 'driver' : 'chase')) }), unwatch = watchView(el, () => !PHONE && live.current.going && !live.current.garage && !live.current.photo)
+      reset.current = g.back; game.current = g; let clock = 0, lag = 0
       off = () => { removeEventListener('resize', fit); keys.stop(); pad.stop(); unwatch(); cancelAnimationFrame(raf); s.renderer.setAnimationLoop(null); s.renderer.dispose() }
       let last = performance.now(), n = 0, from = last, worst = 0, slow = 0, thrift = false, settled = false, best = 0, tried: { pace: number; sum: number; n: number; undo: () => void } | null = null
       const frame = (dt: number, t: number) => {
-        const l = live.current, k = l.going ? keys.read() : PARKED, p = l.going ? pad.read(dt) : null
+        const l = live.current
+        // in photo mode the world stands still and only the camera moves
+        if (l.photo) { lag = t - clock; g.still(dt); s.draw(clock, true); grab.current?.(); grab.current = null; return }
+        clock = t - lag; if (honking.current) ears.horn = 0.3
+        const k = l.going ? keys.read() : PARKED, p = l.going ? pad.read(dt) : null
         g.step(p && !(k.gas || k.brake || k.steer || k.hand) ? p : k, dt, l.seat, sound.current)
         const c = g.c
         if (speed.current) speed.current.textContent = String(Math.round(Math.abs(c.speed) * 3.6))
         if (gear.current) gear.current.textContent = c.gear < 0 ? 'R' : String(c.gear)
         if (revs.current) revs.current.style.transform = `scaleX(${Math.min(1, c.revs / REV).toFixed(3)})`
         dot.current?.setAttribute('cx', String(-c.p[0] + 660)); dot.current?.setAttribute('cy', String(-c.p[2] - 60))
-        s.draw(t)
+        s.draw(clock)
       }
       // the bar is only full when the first pictures are through as well: they used to stop the page for seconds
       let warm = 0
@@ -141,10 +153,10 @@ export function Drive() {
         if (t - from > 1000) { const text = `${Math.round((n * 1000) / (t - from))} frames a second, slowest ${Math.round(worst)} ms, ${(s.renderer.info.render.triangles / 1e6).toFixed(1)} M triangles, ${innerWidth} × ${innerHeight}`; if (fps.current) fps.current.textContent = text; Object.assign(window, { fpsText: text }); 
           // a machine that can't keep up gets a less sharp picture, unless a level was chosen by hand
           const pace = (n * 1000) / (t - from)
-          slow = live.current.going && !document.hidden && pace < 38 && !settled ? slow + 1 : 0
+          slow = live.current.going && !live.current.photo && !document.hidden && pace < 38 && !settled ? slow + 1 : 0
           if (slow > 0) best = slow === 1 ? pace : Math.max(best, pace)
           // when a step down brought nothing, the pictures are held back by something else, such as a battery saver, and the sharper one returns
-          if (tried && live.current.going && !document.hidden) { tried.sum += pace; if (++tried.n === 5) { if (tried.sum / 5 < tried.pace * 1.08) { settled = true; tried.undo() } tried = null; slow = 0 } }
+          if (tried && live.current.going && !live.current.photo && !document.hidden) { tried.sum += pace; if (++tried.n === 5) { if (tried.sum / 5 < tried.pace * 1.08) { settled = true; tried.undo() } tried = null; slow = 0 } }
           if (slow > 3 && live.current.level === 'low' && !thrift) { slow = -9; thrift = true; s.post.sharpen(LEVELS.low.scale * 0.76); tried = { pace: best, sum: 0, n: 0, undo: () => s.post.sharpen(LEVELS.low.scale) } }
           else if (slow > 3 && live.current.level !== 'low' && !chosenLevel.current) { const was = live.current.level; slow = -9; setLevel(lower); tried = { pace: best, sum: 0, n: 0, undo: () => { if (!chosenLevel.current) setLevel(was) } } } // simpler shapes come with the next visit, so that nobody is stopped on the road
           n = 0; worst = 0; from = t }
@@ -155,7 +167,7 @@ export function Drive() {
     return () => { stop = true; removeEventListener('pagehide', leave); off(); canvas.remove() }
   }, [crashed])
 
-  useEffect(() => { if (stage.current) { stage.current.post.sharpen(LEVELS[level].scale); stage.current.cut() } }, [level])
+  useEffect(() => { if (stage.current) { stage.current.post.sharpen(photo ? Math.min(1, LEVELS[level].scale * (PHONE ? 1.2 : 1.5)) : LEVELS[level].scale); stage.current.cut() } }, [level, photo])
   /** The next level, by hand. A page that has to load anew waits a moment, in case the person is only passing by. */
   const change = useRef(() => {})
   change.current = () => {
@@ -172,29 +184,55 @@ export function Drive() {
   useEffect(() => { Object.assign(view, { az: 0, el: 0, zoom: 1 }); stage.current?.cut() }, [seat])
   useEffect(() => {
     keepSound(heard)
-    const hush = () => { sound.current?.volume(heard ? 1 : 0); if (document.hidden || !heard) ctx.current?.suspend(); else ctx.current?.resume() }
+    const hush = () => { sound.current?.volume(heard ? 1 : 0); if (document.hidden || !heard || photo) ctx.current?.suspend(); else ctx.current?.resume() }
     hush(); document.addEventListener('visibilitychange', hush)
     return () => document.removeEventListener('visibilitychange', hush)
-  }, [going, heard])
+  }, [going, heard, photo])
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || live.current.photo) return
+      if (e.code === 'KeyH') honk.current(true)
+      if (e.code === 'KeyP') picture.current()
+      if (e.code === 'KeyB') musicKey('next')
+      if (e.code === 'Escape' && live.current.garage) game.current?.leave()
       if (e.code === 'KeyF') setMeter((v) => !v)
       if (e.code === 'KeyL') change.current()
       if (e.code === 'KeyC') setSeat((v) => (v === 'chase' ? 'driver' : 'chase'))
     }
-    addEventListener('keydown', f)
-    return () => removeEventListener('keydown', f)
+    const quiet = (e?: Event) => { if (!e || e.type === 'blur' || (e as KeyboardEvent).code === 'KeyH') honk.current(false) }
+    addEventListener('keydown', f); addEventListener('keyup', quiet); addEventListener('blur', quiet)
+    return () => { removeEventListener('keydown', f); removeEventListener('keyup', quiet); removeEventListener('blur', quiet) }
   }, [])
-  const start = () => { ctx.current ??= new AudioContext(); sound.current ??= driveSound(ctx.current, '../hyper/start'); sound.current.volume(heard ? 1 : 0); sound.current.start(); (window as unknown as { game?: { light(): void } }).game?.light(); setGoing(true); if (!PHONE) grabView(box.current!); if (PHONE) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}) }
+  /** The horn, for as long as it is held. */
+  const honk = useRef((_on: boolean) => {})
+  honk.current = (on) => { if (on === honking.current || (on && !going)) return; honking.current = on; if (!on) horn.current?.end(); else if (ctx.current?.state === 'running') horn.current?.begin(look.horn) }
+  const picture = useRef(() => {})
+  picture.current = () => { const s = stage.current; if (!s || !going || photo) return; honk.current(false); if (document.pointerLockElement) document.exitPointerLock(); openShot(s.camera, s.car.group); setMusic(false); setPhoto(true) }
+  const back = () => { setPhoto(false); if (!PHONE && !garage) grabView(box.current!) }
+  const lookNow = useRef(look), paint = (part: Partial<Look>) => { const l = (lookNow.current = { ...lookNow.current, ...part }); setLook(l); keepLook(l, chosen()); stage.current?.car.dress(l) }
+  const fit = (t: typeof tyre) => { setTyre(t); if (game.current) { game.current.setup.tyre = t; keepSetup(game.current.setup) } }
+  // the workshop needs the pointer, and the camera goes round the car there
+  const inShop = useRef(false)
+  useEffect(() => {
+    if (garage) { inShop.current = true; setMusic(false); if (document.pointerLockElement) document.exitPointerLock(); Object.assign(view, { az: 0, el: 0, zoom: 1, idle: 0 }) }
+    else if (inShop.current) { inShop.current = false; Object.assign(view, { az: 0, el: 0, zoom: 1 }); if (!PHONE && !live.current.photo) grabView(box.current!) }
+    stage.current?.cut()
+  }, [garage])
+  // a line that was read before should not come back with the other displays
+  useEffect(() => { if (garage || photo) setQuip((q) => ({ ...q, text: '' })) }, [garage, photo])
+  const canvas = useCallback(() => box.current?.querySelector('canvas') ?? null, []), sharp = useCallback((then: () => void) => { grab.current = then }, []), showMusic = useCallback(() => setMusic(true), [])
+  const songs = () => { if (document.pointerLockElement) document.exitPointerLock(); setMusic((v) => !v) }
+  const start = () => { ctx.current ??= new AudioContext(); sound.current ??= driveSound(ctx.current, '../hyper/start'); sound.current.volume(heard ? 1 : 0); sound.current.start(); horn.current ??= makeHorn(ctx.current); (window as unknown as { game?: { light(): void } }).game?.light(); setGoing(true); if (!PHONE) grabView(box.current!); if (PHONE) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}) }
 
   return (
     <main className="touch-manipulation fixed inset-0 overflow-hidden bg-[#15171a] select-none">
       <div ref={box} className="absolute inset-0" />
-      <div className={`absolute inset-x-0 top-0 flex items-center justify-between text-[15px] font-medium text-white [text-shadow:0_1px_10px_rgb(0_0_0/0.6)] ${PHONE ? 'z-10 pt-[max(0.5rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]' : 'p-5 md:px-8'}`}>
+      {!photo && <div className={`absolute inset-x-0 top-0 flex items-center justify-between text-[15px] font-medium text-white [text-shadow:0_1px_10px_rgb(0_0_0/0.6)] ${PHONE ? 'z-10 pt-[max(0.5rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]' : 'p-5 md:px-8'}`}>
         <a href="./#configure" className="flex min-h-11 items-center underline-offset-4 hover:underline">{PHONE && going ? <span aria-label="Back to the website">Back</span> : 'Back to the website'}</a>
         {going && PHONE && <Menu choices={[
           { what: seat === 'chase' ? 'Driver’s seat' : 'Outside view', do: () => setSeat(seat === 'chase' ? 'driver' : 'chase'), shut: true },
+          { what: 'Photo mode', do: () => picture.current(), shut: true },
+          { what: 'Music', do: songs, shut: true },
           { what: 'Weather', now: SKY[air.sky], do: () => setAir({ ...air, sky: after(SKY, air.sky) }) },
           { what: 'Time of day', now: HOUR[air.hour], do: () => setAir({ ...air, hour: after(HOUR, air.hour) }) },
           { what: 'Graphics', now: LEVELS[level].label, do: () => change.current() },
@@ -203,18 +241,24 @@ export function Drive() {
           { what: 'Back to the road', do: () => reset.current(), shut: true },
         ]} />}
         {going && !PHONE && <div className="flex gap-6">
+          <button type="button" className={link} onClick={(e) => { e.currentTarget.blur(); picture.current() }}>Photo mode</button>
+          <button type="button" className={link} aria-expanded={music} onClick={(e) => { e.currentTarget.blur(); songs() }}>Music</button>
           <button type="button" className={link} onClick={(e) => { setSeat(seat === 'chase' ? 'driver' : 'chase'); e.currentTarget.blur() }}>{seat === 'chase' ? 'Driver’s seat' : 'Outside view'}</button>
           <button type="button" className={link} onClick={(e) => { setAir({ ...air, sky: after(SKY, air.sky) }); e.currentTarget.blur() }}>{SKY[air.sky]}</button>
           <button type="button" className={link} onClick={(e) => { setAir({ ...air, hour: after(HOUR, air.hour) }); e.currentTarget.blur() }}>{HOUR[air.hour]}</button>
           <button type="button" className={link} onClick={(e) => { change.current(); e.currentTarget.blur() }}>Graphics: {LEVELS[level].label}{chosenLevel.current && anew(level) ? ', loading' : ''}</button>
           <button type="button" className={link} onClick={(e) => { setHeard(!heard); e.currentTarget.blur() }}>Sound {heard ? 'on' : 'off'}</button>
         </div>}
-      </div>
-      {meter && <span ref={fps} className={`pointer-events-none absolute rounded bg-ink/70 px-3 py-2 text-white tabular-nums ${PHONE ? 'inset-x-0 top-[calc(4.4rem+env(safe-area-inset-top))] mx-auto w-fit max-w-[16rem] text-center text-xs' : 'top-20 left-8 text-sm'}`} />}
-      {going && <>
-        <Map to={dot} />
+      </div>}
+      {meter && !photo && <span ref={fps} className={`pointer-events-none absolute rounded bg-ink/70 px-3 py-2 text-white tabular-nums ${PHONE ? 'inset-x-0 top-[calc(4.4rem+env(safe-area-inset-top))] mx-auto w-fit max-w-[16rem] text-center text-xs' : 'top-20 left-8 text-sm'}`} />}
+      {going && <Music shown={music && !photo} close={() => { setMusic(false); if (!PHONE && !garage && !photo) grabView(box.current!) }} show={showMusic} />}
+      {going && garage && !photo && <Garage look={look} set={paint} tyre={tyre} fit={fit} toot={(h) => { if (ctx.current?.state === 'running') horn.current?.toot(h) }} leave={() => game.current?.leave()} />}
+      {going && photo && <Photo canvas={canvas} sharp={sharp} leave={back} />}
+      {going && !photo && !garage && <>
+        {(PHONE || !music) && <Map to={dot} />}
         <p role="status" className="pointer-events-none absolute inset-x-6 top-[17%] text-center">{quip.text && <Quip key={quip.n} text={quip.text} />}</p>
         {PHONE && <Thumbs />}
+        {PHONE && <button type="button" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); honk.current(true) }} onPointerUp={() => honk.current(false)} onPointerCancel={() => honk.current(false)} onLostPointerCapture={() => honk.current(false)} className="absolute bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+6.75rem)] left-5 h-10 w-22 touch-none rounded-2xl bg-ink/45 text-[13px] font-semibold text-white active:bg-ink/75">Horn</button>}
         <div className={PHONE ? 'pointer-events-none absolute inset-x-0 top-[max(0.4rem,env(safe-area-inset-top))] mx-auto w-40 text-white [text-shadow:0_1px_12px_rgb(0_0_0/0.5)]' : 'absolute right-8 bottom-7 text-right text-white [text-shadow:0_1px_12px_rgb(0_0_0/0.5)]'}>
           <p className={`flex items-baseline ${PHONE ? 'justify-center gap-2' : 'justify-end gap-4'}`}><span ref={gear} className={`title tabular-nums ${PHONE ? 'text-2xl' : 'text-5xl'}`} aria-label="Gear" /><span ref={speed} className={`title min-w-[1.7em] text-right tabular-nums ${PHONE ? 'text-4xl' : 'text-7xl'}`}>0</span><span className={PHONE ? 'text-sm' : 'text-lg'}>km/h</span></p>
           <div className={`overflow-hidden rounded-full bg-black/35 ${PHONE ? 'mt-1 h-1' : 'mt-3 h-1.5 w-72 max-w-[60vw]'}`}><div ref={revs} className="h-full origin-left bg-white" /></div>
@@ -235,7 +279,7 @@ export function Drive() {
 }
 
 /** The driving itself: the car on the road, what it hits, and the camera behind it. */
-function play(s: Stage, say: (line: string) => void) {
+function play(s: Stage, say: (line: string) => void, shop: (open: boolean) => void) {
   const spot = q.get('spot')?.split(',').map(Number), setup = savedSetup()
   const fresh = () => (spot ? makeCar(spot[0], spot[1], spot[2] ?? 0, ground) : makeCar(START.x - START.dz * 1.9, START.z + START.dx * 1.9, START.yaw, ground))
   /** Lays a car down along the slope, so that it doesn't drop onto its wheels. */
@@ -248,7 +292,11 @@ function play(s: Stage, say: (line: string) => void) {
   const rocks = new globalThis.Map<number, { x: number; z: number; r: number }[]>(), into = (to: typeof cells, t: { x: number; z: number; r: number }) => { const k = key(t.x, t.z), l = to.get(k); if (l) l.push(t); else to.set(k, [t]) }
   for (const t of s.trees) if (t.size > 0.3) into(cells, { x: t.x, z: t.z, r: t.r * t.size })
   for (const t of [...s.roadside.solid, ...s.places.solid]) into(rocks, t)
-  const g = { c: fresh() as CarState, aim: START.yaw, far: 0, climb: 0, hurt: 0, tail: 0.45, flap: 0, gas: 0, gear: 1, crackle: 0, calm: 9, cut: true, /** After a reset the handbrake holds the car, also on a slope, until somebody drives. */ parked: false, /** How far the snow chains are on, from 0 to 1. The car then also stands higher. */ chain: 0, light: ignite, back() { const { p, yaw } = g.c, to = nearestRoad(p[0], p[1], p[2], yaw, s.traffic.cars); g.put(level(makeCar(to.x, to.z, to.yaw, ground))); g.parked = true; s.roadside.mend() }, put(c: CarState) { g.c = c; g.cut = true; g.parked = false; g.hurt = 0 }, step }
+  const g = { c: fresh() as CarState, aim: START.yaw, far: 0, climb: 0, hurt: 0, tail: 0.45, flap: 0, gas: 0, gear: 1, crackle: 0, calm: 9, cut: true, jump: null as { x: number; z: number; t: number } | null, /** After a reset the handbrake holds the car, also on a slope, until somebody drives. */ parked: false, /** How far the snow chains are on, from 0 to 1. The car then also stands higher. */ chain: 0, setup, /** In the workshop: whether the car stands on the ring, was already looked after, and the pedals have been let go since. */ held: false, served: false, free: false, met: false,
+    leave() { if (g.held) { g.held = false; shop(false) } },
+    /** A picture in photo mode: nothing moves, only the camera. */
+    still(dt: number) { s.car.move(g.c, g.chain); inside.update(s.renderer, s.probe.scene, s.car.group, g.c, setup, false); s.post.exposure.value += (s.expose() - s.post.exposure.value) * ease(4, dt); aimShot(cam, s.car.group, dt) },
+    light: ignite, back() { const { p, yaw } = g.c, to = nearestRoad(p[0], p[1], p[2], yaw, s.traffic.cars); g.put(level(makeCar(to.x, to.z, to.yaw, ground))); g.parked = true; s.roadside.mend() }, put(c: CarState) { g.c = c; g.cut = true; g.parked = false; g.hurt = 0; g.jump = null; g.leave() }, step }
   const moved = solid((x, z) => { const l: Thing[] = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = key(x + i * 12, z + j * 12); l.push(...(cells.get(k) ?? []), ...(rocks.get(k) ?? [])) } return l })
   const off = new THREE.Vector3(), cam = s.camera, canopy = (x: number, z: number) => {
     let all = 0
@@ -257,6 +305,18 @@ function play(s: Stage, say: (line: string) => void) {
   }, wheels = rolling(s.loose, canopy)
   function step(input: Input, dt: number, seat: 'chase' | 'driver', sound: ReturnType<typeof driveSound> | null) {
     const m = g.c
+    // the workshop: whoever stops on the ring stays there until the gas is pressed again
+    const ox = m.p[0] - SHOP.x, oz = m.p[2] - SHOP.z, near = Math.hypot(ox, oz), indoors = Math.abs(ox) < SHOP.wide / 2 && Math.abs(oz) < SHOP.long / 2
+    if (!indoors) g.served = g.met = false
+    else if (!g.met) { g.met = true; say('Stop on the ring') }
+    if (!g.held && !g.served && near < 2.6 && Math.abs(m.speed) < 1.6 && input !== PARKED) { g.held = g.served = true; g.free = false; shop(true) }
+    if (g.held) {
+      const pressed = input.gas > 0.2 || input.brake > 0.2
+      if (!pressed) g.free = true
+      if (pressed && g.free) g.leave(); else input = { ...PARKED, brake: Math.abs(m.speed) > 0.3 ? 0.5 : 0, hand: true }
+      seat = 'chase'
+    }
+    s.shop.call.value += ((g.held || g.served ? 0.25 : 1) - s.shop.call.value) * ease(3, dt)
     if (input.gas > 0.02 || input.brake > 0.02) g.parked = false
     if (g.parked) input = { ...input, hand: true }
     g.chain = Math.max(0, Math.min(1, g.chain + (road.snow > 0.2 ? dt : -dt) * (g.cut ? 99 : 0.7)))
@@ -264,13 +324,17 @@ function play(s: Stage, say: (line: string) => void) {
     let { bump, scrape } = moved(m, input.exact ? input : { ...input, guide: guide(m.p[0], m.p[2], m.yaw, m.speed, input.steer) }, fitted, dt)
     const line = s.edge.hold(m, input.gas > 0.4, dt)
     if (line) say(line)
+    // how far a jump went
+    if (m.fly && m.wheels.every((w) => !w.load)) { if (!g.jump) g.jump = { x: m.p[0], z: m.p[2], t: 0 }; g.jump.t += dt }
+    else if (g.jump) { const { t } = g.jump, far = Math.hypot(m.p[0] - g.jump.x, m.p[2] - g.jump.z); g.jump = null; if (t > 0.75 && !line) say(`${Math.round(far)} metres through the air`) }
     const sin = Math.sin(m.yaw), cos = Math.cos(m.yaw), x = m.p[0] - CENTRE.z * sin, z = m.p[2] - CENTRE.z * cos
     // fences and signs give way, and take a little of the speed with them
-    for (const p of s.roadside.touch(x, z, sin, cos, m.v[0], m.v[2], dt)) {
+    const floor = m.p[1] - CENTRE.y - ground.height(m.p[0], m.p[2])
+    if (floor < 0.9) for (const p of s.roadside.touch(x, z, sin, cos, m.v[0], m.v[2], dt)) {
       const pace = Math.hypot(m.v[0], m.v[2]), k = 1 - Math.min(0.12, p.weight + 0.12 / Math.max(3, pace)); m.v[0] *= k; m.v[2] *= k; bump = Math.max(bump, Math.min(0.5, pace * 0.012))
       if (p.long) for (let i = 0; i < 14; i++) { const t = Math.random(), y = s.loose.floor(p.x, p.z); s.loose.add({ x: p.x + (p.long.x - p.x) * t, y: y + 0.3 + Math.random() * 0.7, z: p.z + (p.long.z - p.z) * t, vx: m.v[0] * (0.3 + Math.random() * 0.7) + (Math.random() - 0.5) * 3, vy: 1 + Math.random() * 3.5, vz: m.v[2] * (0.3 + Math.random() * 0.7) + (Math.random() - 0.5) * 3, size: 0.03 + Math.random() ** 2 * 0.09, grow: 0, life: 2 + Math.random() * 1.5, a: 1, c: Math.random() < 0.6 ? [0.42, 0.30, 0.17] : [0.27, 0.24, 0.2], kind: Math.random() < 0.6 ? 'blade' : 'clod', pull: 9.8, hold: 0.3, floor: y + 0.02 }) }
     }
-    const on = onRoad(m.p[0], m.p[2]), crash = s.traffic.update(on && on.i < COUNT && on.far < 7 ? { s: on.s, off: on.off, along: m.v[0] * on.m.dx + m.v[2] * on.m.dz, across: m.v[0] * on.m.dz - m.v[2] * on.m.dx } : undefined, m, dt, cam.position)
+    const on = onRoad(m.p[0], m.p[2]), crash = s.traffic.update(on && on.i < COUNT && on.far < 7 && floor < 1.3 ? { s: on.s, off: on.off, along: m.v[0] * on.m.dx + m.v[2] * on.m.dz, across: m.v[0] * on.m.dz - m.v[2] * on.m.dx } : undefined, m, dt, cam.position)
     if (crash > 0) { bump = Math.max(bump, crash); scrape = Math.max(scrape, 0.5) }
     if (bump > 0.08) sound?.hit(bump)
     g.hurt = Math.max(g.hurt * Math.exp(-6 * dt), bump)
@@ -308,6 +372,15 @@ function play(s: Stage, say: (line: string) => void) {
       cam.position.y = Math.max(cam.position.y, ground.height(cx, cz) + 0.45)
       cam.lookAt(m.p[0] + Math.sin(way) * fore, base + aim * on + front * up, m.p[2] + Math.cos(way) * fore)
       cam.fov = 48 + 22 * fast ** 0.8
+    }
+    if (g.held) {
+      // round the car, inside the walls. The panel covers one side, so the car is put in the middle of what is left
+      if (view.idle > 6) view.az += dt * 0.07
+      const a = m.yaw + 0.62 + view.az, tall = cam.aspect < 1, high = THREE.MathUtils.clamp(1.25 + Math.sin(view.el) * 3.6, 0.35, 3.7), r = THREE.MathUtils.clamp(view.zoom, 0.72, 1), y0 = m.p[1] - CENTRE.y
+      cam.position.set(SHOP.x + Math.sin(a) * 4.5 * r, y0 + high, SHOP.z + Math.cos(a) * 6.7 * r)
+      const d = Math.hypot(cam.position.x - m.p[0], cam.position.z - m.p[2]), side = PHONE ? (tall ? 0 : 340 / innerWidth) : Math.min(0.5, 400 / innerWidth), half = d * THREE.MathUtils.clamp(2.75 / (d * cam.aspect * (1 - side)), 0.42, 0.78), fx = (m.p[0] - cam.position.x) / d, fz = (m.p[2] - cam.position.z) / d, by = half * cam.aspect * side
+      cam.fov = (Math.atan(half / d) * 360) / Math.PI
+      cam.lookAt(m.p[0] - fz * by, y0 + 0.6 - (PHONE && tall ? half * 0.5 : 0), m.p[2] + fx * by)
     }
     if (g.cut) { s.cut(); wheels.cut() }
     wheels.step(m, dt)

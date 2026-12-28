@@ -1,4 +1,5 @@
 /** Puts the world together and draws it. */
+import { savedLook } from './look'
 import * as THREE from 'three/webgpu'
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
 import { DEFAULT_SPEC } from '../car/options'
@@ -18,6 +19,12 @@ import { buildProbe } from './probe'
 import { buildBirds } from './birds'
 import { buildPlaces } from './places'
 import { buildRoadside } from './roadside'
+import { buildRamps } from './stunts'
+import { buildLights } from './lights'
+import { buildSummit } from './summit'
+import { buildVillage } from './village'
+import { buildWorkshop } from './workshop'
+import { gatherGlows } from './lamps'
 import { buildRoad } from './road'
 import { sunny } from './clouds'
 import { buildSky } from './sky'
@@ -27,7 +34,8 @@ import { lookOf, setAir, type Air } from './weather'
 import { buildTraffic } from './traffic'
 import { buildForest } from './trees'
 import { survey } from './survey'
-import { NET } from './world'
+import { NET, SHOP } from './world'
+const indoors = (p: { x: number; z: number }) => Math.abs(p.x - SHOP.x) < SHOP.wide / 2 && Math.abs(p.z - SHOP.z) < SHOP.long / 2 + 1.4
 
 /** Lets the page show what has changed before the next long piece of work. A hidden page draws nothing, so the wait has an end. */
 const pause = () => new Promise<void>((go) => { const t = setTimeout(go, 80); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); go() })) })
@@ -61,7 +69,8 @@ export async function buildStage(canvas: HTMLCanvasElement, say: (what: string, 
   scene.add(roadside.group)
   say('Building the house', 0.36); await pause()
   const places = buildPlaces()
-  scene.add(places.group)
+  const ramps = buildRamps(), lights = buildLights(places.solid), summit = buildSummit(places.solid), village = buildVillage(), shop = buildWorkshop(), tinted = (g: THREE.Object3D) => { const l: THREE.Mesh[] = []; g.traverse((o) => { const q = o as THREE.Mesh; if (q.isMesh && q.geometry.getAttribute('aTint')) { q.updateWorldMatrix(true, false); q.matrixAutoUpdate = false; l.push(q) } }); return l }
+  scene.add(places.group, ramps.group, lights.group, summit.group, village.group, shop.group)
   const birds = buildBirds(), edge = buildEdge()
   scene.add(birds.mesh, edge.mesh)
   say('Planting the trees', 0.38); await pause()
@@ -69,7 +78,7 @@ export async function buildStage(canvas: HTMLCanvasElement, say: (what: string, 
   scene.add(forest.group)
   say('Fetching your car', 0.42); await pause()
   const car = await buildCar()
-  car.dress(DEFAULT_SPEC)
+  car.dress(savedLook(DEFAULT_SPEC))
   scene.add(car.group)
   say('Fetching the other cars', 0.45); await pause()
   const traffic = await buildTraffic()
@@ -91,7 +100,7 @@ export async function buildStage(canvas: HTMLCanvasElement, say: (what: string, 
   scene.add(sun, sun.target)
   // the clouds take some of the sun away from the land under them
   ;(sun as unknown as { colorNode: unknown }).colorNode = light.sunColor.mul(sunny(T.positionWorld))
-  const probe = buildProbe(renderer, { earth, road, trees: forest.mirrored, distant: forest.distant, places: places.plain, look: sky.look, sky: sky.full, cars: traffic.cars })
+  const probe = buildProbe(renderer, { earth, road, trees: forest.mirrored, distant: forest.distant, places: [...places.plain, ...shop.plain, ...tinted(summit.near), ...tinted(village.group), ...tinted(ramps.group)], look: sky.look, sky: sky.full, cars: traffic.cars })
   const loose = buildLoose(), post = buildPost(renderer, scene, camera, sky.look, loose, o)
   let expose = 0.64, now = lookOf({ sky: 'clear', hour: 'day' })
   const change = async (air: Air) => {
@@ -104,12 +113,14 @@ export async function buildStage(canvas: HTMLCanvasElement, say: (what: string, 
   }
   // what usually hides other things is drawn first, and the ground and the sky last
   const order = (g: THREE.Object3D, k: number) => g.traverse((o) => { if (!o.renderOrder) o.renderOrder = k })
-  order(car.group, -6); order(traffic.group, -5); order(places.group, -1); order(roadside.group, -1); order(grass.group, -1); order(flora.group, -1); order(earth, 1)
+  order(car.group, -6); order(traffic.group, -5); order(places.group, -1); order(roadside.group, -1); order(ramps.group, -1); order(lights.group, -1); order(summit.group, -1); order(village.group, -1); order(shop.group, -1); order(grass.group, -1); order(flora.group, -1); order(earth, 1)
   // the land and what stands on it never moves, so its place is worked out once
-  for (const g of [earth, road, roadside.group, grass.group, flora.group, forest.group]) g.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false })
+  for (const g of [earth, road, roadside.group, ramps.group, lights.group, village.group, shop.group, grass.group, flora.group, forest.group]) g.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false })
+  // what was built beside the road only throws a shadow while it is near: far away nobody sees it, and each one costs a little
+  const casting = [ramps.group, lights.group, summit.group, village.group, shop.group].flatMap((g) => { const l: { o: THREE.Mesh; at: THREE.Vector3; far: number }[] = []; g.updateMatrixWorld(true); g.traverse((q) => { const o = q as THREE.Mesh; if (!o.isMesh || !o.castShadow || (o as unknown as THREE.InstancedMesh).isInstancedMesh) return; o.geometry.computeBoundingSphere(); const b = o.geometry.boundingSphere!.clone().applyMatrix4(o.matrixWorld); l.push({ o, at: b.center, far: b.radius + (g === village.group ? 60 : 90) }) }); return l })
   let cut = true, fresh = 3, n = 0, before = 0
   const seen = new THREE.Vector3(), spot = new THREE.Vector3()
-  let moving = 0
+  let moving = 0, warming = false
   say('Lighting the sky', 0.49); await pause()
   await change(o.air ?? { sky: 'clear', hour: 'day' })
   /** The first time something is drawn, the graphics card has to get ready for it, which can take seconds. So all of it is drawn
@@ -125,6 +136,7 @@ export async function buildStage(canvas: HTMLCanvasElement, say: (what: string, 
     for (const q of parts) q.traverse((c) => { if (c.frustumCulled) { loose.push(c); c.frustumCulled = false } })
     for (const q of parts) q.traverse((c) => { const m = (c as THREE.Mesh).material; if (m) for (const k of [m].flat()) all.add(k) })
     for (const q of parts) if (q.children.length > 1) { for (const c of q.children) held.push([q, c]); q.children = [] } else if (q.children.length || (q as THREE.Mesh).isMesh) { held.push([scene, q]); scene.children.splice(scene.children.indexOf(q), 1) }
+    warming = true
     try {
       say('Getting the picture ready', 0.51); await pause()
       await once()
@@ -143,6 +155,7 @@ export async function buildStage(canvas: HTMLCanvasElement, say: (what: string, 
         say('Getting the picture ready', 0.55 + 0.41 * (known.size / all.size)); await pause()
       }
     } finally {
+      warming = false
       for (const [to, c] of held) to.children.push(c)
       for (const c of loose) c.frustumCulled = true
     }
@@ -153,11 +166,12 @@ export async function buildStage(canvas: HTMLCanvasElement, say: (what: string, 
   }
   return {
     warm,
-    renderer, scene, camera, car, traffic, forest, grass, flora, roadside, places, birds, edge, post, csm, trees, sky, probe, loose,
+    renderer, scene, camera, car, traffic, forest, grass, flora, roadside, places, shop, birds, edge, post, csm, trees, sky, probe, loose,
     change, expose: () => expose, look: () => now,
     cut() { cut = true },
     size(w: number, h: number, ratio = 1) { renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (csm.camera) csm.updateFrustums() },
-    draw(t: number) {
+    /** `still`: in photo mode, where no time passes. */
+    draw(t: number, still = false) {
       light.time.value = t
       camera.updateMatrixWorld()
       sky.dome.position.copy(camera.position); sky.update(camera.position)
@@ -168,6 +182,7 @@ export async function buildStage(canvas: HTMLCanvasElement, say: (what: string, 
       cut = false
       // the shadows far from the camera hardly change from one picture to the next, so they take turns
       n++
+      if (n % 12 === 1 || fresh > 1 || warming) for (const c of casting) c.o.castShadow = warming || c.at.distanceTo(camera.position) < c.far
       csm.lights.forEach((l, i) => { const s = (l as THREE.DirectionalLight).shadow; s.autoUpdate = false; if (i) s.camera.layers.enable(3); if (!i || fresh > 0 || n % 4 === (i === 1 ? 0 : 1) || (i === 1 && P.shadow.turns === 2 && n % 4 === 2)) s.needsUpdate = true })
       post.lamps(car.group, traffic.cars, camera, car.light.tail.value)
       const at = car.group.position, by = traffic.cars.filter((c) => c.g.visible).sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))
@@ -175,15 +190,15 @@ export async function buildStage(canvas: HTMLCanvasElement, say: (what: string, 
       FEET.forEach((f, i) => { const c = by[i - 1]; if (!i) { const a = car.group.rotation.setFromQuaternion(car.group.quaternion, 'YXZ').y; f.a.value.set(at.x, at.z, Math.sin(a), Math.cos(a)); f.b.value.set(0.92, 2.15, at.y, 1) } else if (c) { f.a.value.set(c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw)); f.b.value.set(c.wide, c.half, c.g.position.y, 1) } else f.b.value.w = 0 })
       drawTracks(renderer, at.x, at.z)
       const step = t - before
-      wetLens(Math.min(0.05, Math.max(0, t - before)), now.rain, seen.distanceTo(camera.position) / Math.max(0.001, t - before)); seen.copy(camera.position); before = t
+      wetLens(Math.min(0.05, Math.max(0, t - before)), indoors(camera.position) ? 0 : now.rain, still ? 0 : seen.distanceTo(camera.position) / Math.max(0.001, t - before)); seen.copy(camera.position); before = t
       moving += (Math.min(90, spot.distanceTo(at) / Math.max(0.004, step)) - moving) * 0.2; spot.copy(at); birds.update(at.x, at.z, moving); edge.update(at.x, at.y + 0.6, at.z, expose)
       loose.update(camera, renderer.domElement.height, now.rain, now.flakes)
-      forest.update(camera, at, 26 + 17 / Math.max(0.06, Math.tan(Math.asin(Math.min(0.99, light.sun.value.y))))); gather(camera); grass.update(camera); flora.update(camera); roadside.update(camera.position); places.update(camera.position, t)
+      forest.update(camera, at, 26 + 17 / Math.max(0.06, Math.tan(Math.asin(Math.min(0.99, light.sun.value.y))))); gather(camera); grass.update(camera); flora.update(camera); roadside.update(camera.position); places.update(camera.position, t); ramps.update(camera.position); lights.update(camera.position); summit.update(camera.position, t); village.update(camera.position); shop.update(camera.position); if (warming) for (const g of [places.group, ramps.group, lights.group, summit.group, village.group, shop.group]) { g.visible = true; for (const c of g.children) c.visible = true } gatherGlows(camera.position, now.night, t)
       sortOut(renderer, camera)
       forest.distant.visible = false
       probe.draw(at.x, at.y + 0.75, at.z, at.y, fresh > 0)
       // the lake keeps the view its picture was taken from, so a new one for every second picture is enough
-      if (n % P.lakeTurn === 1 || fresh > 0) probe.lake(camera)
+      if (n % (camera.position.y > 60 ? 8 : P.lakeTurn) === 1 || fresh > 0) probe.lake(camera) // from high up it changes slowly
       post.render()
     },
   }

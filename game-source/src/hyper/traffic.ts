@@ -20,6 +20,9 @@ const FLEET: [string, keyof typeof PAINTS, number][] = [
   ['chall', 'orange', 1], ['porsche', 'green', 1.6], ['etron', 'white', 1], ['supra', 'red', 0.8], ['amg', 'grey', 1], ['porsche', 'silver', 0.35],
   ['chall', 'black', 1], ['rover', 'sand', 1], ['supra', 'blue', 0.6], ['amg', 'white', 0.12], ['etron', 'blue', 1], ['porsche', 'red', 0.35],
 ]
+/** How much longer the horn is heard. */
+export const ears = { horn: 0 }
+let glowing = 0.8
 const LANE = 1.92
 
 export async function buildTraffic() {
@@ -69,7 +72,7 @@ export async function buildTraffic() {
     const wheels = m.wheels.map(([x, y, z, rad, was], k) => { const steer = new THREE.Group(), w = mesh(m.parts[0].wheel, body, true); w.userData = Object.assign(Object.create(data), { rim: shine }); steer.position.set(x, y, z); if (k > 1) w.rotation.y = Math.PI; const spin = new THREE.Group(); spin.add(w); spin.scale.setScalar(rad / was); steer.add(spin); hub.add(steer); return { steer, spin, front: z > 0, rad, w } })
     g.add(shell, pane, hub); group.add(g)
     const way = i % 2 ? 1 : -1
-    return { name, m, g, shell, pane, wheels, data, way, s: ((i + r() * 0.5) / FLEET.length) * LONG, v: 15, turn: 0, half: m.size[2] / 2, wide: m.size[0] / 2 - 0.12, shove: 0, slide: 0, yawed: 0, twist: 0, aside: 0, swerve: 0, mind: 0, wary: 0, last: 0, lod: 0, hit: 0, keen: 0.86 + r() * 0.2, x: 0, z: 0, yaw: 0 }
+    return { name, m, g, shell, pane, wheels, data, way, s: ((i + r() * 0.5) / FLEET.length) * LONG, v: 15, turn: 0, half: m.size[2] / 2, wide: m.size[0] / 2 - 0.12, shove: 0, slide: 0, yawed: 0, twist: 0, aside: 0, swerve: 0, mind: 0, wary: 0, last: 0, flash: 0, lod: 0, hit: 0, keen: 0.86 + r() * 0.2, x: 0, z: 0, yaw: 0 }
   })
   const wrap = (d: number) => ((d % LONG) + LONG * 1.5) % LONG - LONG / 2, at = (s: number) => { const u = (((s % LONG) + LONG) % LONG) / STEP, i = Math.floor(u) % COUNT, a = marks[i], b = marks[(i + 1) % COUNT], f = u - Math.floor(u); return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f, dx: a.dx + (b.dx - a.dx) * f, dz: a.dz + (b.dz - a.dz) * f, bank: a.bank + (b.bank - a.bank) * f, bend: a.bend, rise: (b.y - a.y) / STEP } }
   const m4 = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3()
@@ -78,6 +81,7 @@ export async function buildTraffic() {
     /** Drives everyone on by one step. Gives back how hard somebody was hit. */
     update(me: { s: number; off: number; along: number; across: number } | undefined, car: CarState | undefined, dt: number, eye: THREE.Vector3) {
       let bump = 0
+      ears.horn = Math.max(0, ears.horn - dt); if (!cars.some((c) => c.flash > 0)) glowing = cars[0].data.lamps
       for (const c of cars) {
         // as fast as the next bends allow, and never into the one in front
         let want = 25 * c.keen
@@ -106,6 +110,13 @@ export async function buildTraffic() {
             c.wary = 0.5
           }
         }
+        // the horn: those in front pull over, those who come the other way flash their lamps
+        if (me && !c.hit && ears.horn > 0 && !aim) {
+          const d = wrap(me.s - c.s) * c.way, same = me.along * c.way > 1
+          if (same && d < 0 && d > -70) { const m = marks[Math.floor(c.s / STEP) % COUNT]; aim = c.last = HALF - LANE - c.wide + ((c.way > 0 ? m.right : m.left) ? 0.35 : 0.75); c.mind = 1; c.wary = 2.2 }
+          else if (!same && d > 0 && d < 90) c.flash = 0.7
+        }
+        if (c.flash > 0) { c.flash -= dt; c.data.lamps = glowing * (Math.sin(c.flash * 27) > 0 ? 2.6 : 0.5); if (c.flash <= 0) c.data.lamps = glowing }
         if ((c.wary -= dt) > 0) aim = c.last; else c.mind = 0
         { const push = (aim - c.aside) * 9 - c.swerve * 5.2; c.swerve = Math.max(-3.2, Math.min(3.2, c.swerve + push * dt)); c.aside += c.swerve * dt }
         const p = at(c.s), off = Math.max(-HALF - 0.6, Math.min(HALF + 0.6, -(LANE + c.aside) * c.way + c.shove)), l = Math.hypot(p.dx, p.dz), dx = (p.dx / l) * c.way, dz = (p.dz / l) * c.way

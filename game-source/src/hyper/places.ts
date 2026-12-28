@@ -8,11 +8,12 @@ const { attribute, vec2, vec3, vec4, float, texture, positionWorld, normalWorldG
 
 type V3 = [number, number, number]
 type Solid = { x: number; z: number; r: number }
-const M4 = THREE.Matrix4, move = (x: number, y: number, z: number) => new M4().makeTranslation(x, y, z), turn = (x: number, y: number, z: number) => new M4().makeRotationFromEuler(new THREE.Euler(x, y, z, 'YXZ'))
-const hold = (o: { x: number; z: number; yaw: number }, y: number) => move(o.x, y, o.z).multiply(turn(0, o.yaw, 0))
+const M4 = THREE.Matrix4
+export const move = (x: number, y: number, z: number) => new M4().makeTranslation(x, y, z), turn = (x: number, y: number, z: number) => new M4().makeRotationFromEuler(new THREE.Euler(x, y, z, 'YXZ'))
+export const hold = (o: { x: number; z: number; yaw: number }, y: number) => move(o.x, y, o.z).multiply(turn(0, o.yaw, 0))
 
 /** Collects many small parts of one material into one piece. */
-class Bag {
+export class Bag {
   pos: number[] = []; nor: number[] = []; uvs: number[] = []; tint: number[] = []; index: number[] = []
   r: () => number
   constructor(seed: number) { this.r = dice(seed) }
@@ -48,13 +49,13 @@ class Bag {
 }
 
 const tint = attribute('aTint', 'vec3'), up = normalWorldGeometry.y
-function wooden(name: string, rough: number, base: V3, deep: number) {
+export function wooden(name: string, rough: number, base: V3, deep: number) {
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 }), d = texture(picture(name + '_d', 'colour'), uv()), n = noise(positionWorld.xz.add(positionWorld.y.mul(vec2(0.7, 1.3))).div(2.3))
   m.colorNode = snowed(damp(d.rgb.mul(vec3(...base)).mul(tint).mul(n.x.mul(0.35).add(0.82)), float(0.3)), up, n.y)
   m.normalNode = T.normalMap(texture(picture(name + '_n'), uv()), vec2(deep, deep)); m.roughnessNode = float(rough).sub(light.wet.mul(0.25)); m.mrtNode = still
   return m
 }
-function plain(rough: number, metal = 0) {
+export function plain(rough: number, metal = 0) {
   const m = new THREE.MeshStandardNodeMaterial({ metalness: metal, roughness: rough }), n = noise(positionWorld.xz.add(positionWorld.y.mul(1.7)).div(0.9))
   m.colorNode = snowed(damp(tint.mul(n.y.mul(0.3).add(0.85)), float(0.2)), up, n.x); m.mrtNode = still
   return m
@@ -259,7 +260,7 @@ function chart() {
   const line = (w: number, s: string) => { g.lineWidth = w; g.strokeStyle = s; g.lineJoin = 'round'; g.beginPath(); marks.forEach((m, i) => { if (i === COUNT) g.closePath(); if (i && i !== COUNT) g.lineTo(px(m.z), py(m.x)); else g.moveTo(px(m.z), py(m.x)) }); g.stroke() }
   line(11, '#5b4a38'); line(6, '#f7efe0')
   const say = (t: string, x: number, z: number, size: number, col = '#3b2c1e') => { g.font = `600 ${size}px "Instrument Sans Variable", Arial, sans-serif`; g.textAlign = 'center'; g.lineWidth = 6; g.strokeStyle = 'rgba(240,232,214,.8)'; g.strokeText(t, px(z), py(x)); g.fillStyle = col; g.fillText(t, px(z), py(x)) }
-  const top = marks.reduce((a, b) => (b.y > a.y ? b : a)); say('High Pass', top.x + 90, top.z, 26); say('Lake', -322, -92, 34, '#23566b')
+  const top = marks.reduce((a, b) => (b.y > a.y ? b : a)); say('High Pass', top.x + 90, top.z, 26); say('Village', 118, 135, 24); say('Lake', -322, -92, 34, '#23566b')
   g.fillStyle = '#c4161f'; g.beginPath(); g.arc(px(VIEW.z), py(VIEW.x), 13, 0, 7); g.fill(); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke(); say('You are here', VIEW.x + 62, VIEW.z, 28, '#a3121a')
   g.fillStyle = '#5a3413'; g.fillRect(0, 0, W, 72); g.fillStyle = '#f2ead8'; g.font = '700 42px "Instrument Sans Variable", Arial, sans-serif'; g.textAlign = 'left'; g.fillText('The valley from above', 30, 51); g.textAlign = 'right'; g.fillText(`${Math.round(VIEW.y)} m`, W - 30, 51)
   g.strokeStyle = '#5a3413'; g.lineWidth = 14; g.strokeRect(7, 7, W - 14, H - 14)
@@ -284,15 +285,15 @@ function lookout(solid: Solid[]) {
     firm(a, R - 1.5, 0.45)
   }
   // the board with the map
-  const P = V.clone().multiply(move(...at(-0.05, R - 0.75))), slope = turn(0.62, Math.PI, 0)
+  const P = V.clone().multiply(move(...at(0.83, R - 0.8))).multiply(turn(0, 0.83, 0)), slope = turn(0.62, Math.PI, 0)
   for (const s of [-0.72, 0.72]) wood.rod(P, [s, -0.5, 0.08], [s, 0.98, 0.08], 0.065, 0.06, [1, 1, 1], 9)
   wood.box(P, 0, 1.0, 0, 1.72, 0.05, 1.12, [1, 0.9, 0.8], turn(-0.62, 0, 0))
   const map = new THREE.MeshStandardNodeMaterial({ metalness: 0, roughness: 0.35 }); map.colorNode = snowed(texture(chart(), uv()).rgb.mul(0.8), up.mul(0.8), noise(positionWorld.xz).x); map.mrtNode = still
   const face = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.0), map); face.applyMatrix4(P.clone().multiply(move(0, 1.0, 0)).multiply(turn(-0.62, 0, 0)).multiply(move(0, 0.028, 0)).multiply(new M4().makeRotationY(Math.PI)).multiply(new M4().makeRotationX(-Math.PI / 2))); face.receiveShadow = true; void slope
-  firm(-0.05, R - 0.75, 0.6)
+  firm(0.83, R - 0.8, 0.6)
   // a telescope on a post
-  { const Q = V.clone().multiply(move(...at(-0.3, R - 0.7))).multiply(turn(0, -0.25, 0)), blue: V3 = [0.05, 0.075, 0.095], grey: V3 = [0.3, 0.3, 0.29]
-    odd.rod(Q, [0, 0, 0], [0, 0.04, 0], 0.2, 0.19, grey, 20); odd.rod(Q, [0, 0, 0], [0, 1.18, 0], 0.075, 0.06, blue, 14); odd.box(Q, 0, 1.24, 0, 0.13, 0.16, 0.2, blue); odd.rod(Q, [0, 1.42, -0.28], [0, 1.36, 0.34], 0.09, 0.115, blue, 18); odd.rod(Q, [0, 1.36, 0.34], [0, 1.354, 0.4], 0.122, 0.122, grey, 18); odd.rod(Q, [0, 1.42, -0.28], [0, 1.428, -0.36], 0.045, 0.05, [0.02, 0.02, 0.02], 14); odd.box(Q, 0.09, 1.24, 0, 0.03, 0.07, 0.05, grey); firm(-0.3, R - 0.7, 0.25) }
+  { const Q = V.clone().multiply(move(...at(-0.92, R - 0.7))).multiply(turn(0, -0.6, 0)), blue: V3 = [0.05, 0.075, 0.095], grey: V3 = [0.3, 0.3, 0.29]
+    odd.rod(Q, [0, 0, 0], [0, 0.04, 0], 0.2, 0.19, grey, 20); odd.rod(Q, [0, 0, 0], [0, 1.18, 0], 0.075, 0.06, blue, 14); odd.box(Q, 0, 1.24, 0, 0.13, 0.16, 0.2, blue); odd.rod(Q, [0, 1.42, -0.28], [0, 1.36, 0.34], 0.09, 0.115, blue, 18); odd.rod(Q, [0, 1.36, 0.34], [0, 1.354, 0.4], 0.122, 0.122, grey, 18); odd.rod(Q, [0, 1.42, -0.28], [0, 1.428, -0.36], 0.045, 0.05, [0.02, 0.02, 0.02], 14); odd.box(Q, 0.09, 1.24, 0, 0.03, 0.07, 0.05, grey); firm(-0.92, R - 0.7, 0.25) }
   // a heap of stones with a post that shows the way
   { const a = 2.02, d = R - 0.6; for (let y = 0, w = 0.55; y < 1.0; w -= 0.075, y += 0.15) for (let i = 0; i < Math.max(1, w * 13); i++) { const t = r() * 6.28, p = at(a, d), s = 0.12 + r() * 0.09, q = 0.75 + r() * 0.5; odd.put(new THREE.IcosahedronGeometry(1, 1), V.clone().multiply(move(p[0] + Math.sin(t) * w * r() ** 0.4, y + 0.05, p[2] + Math.cos(t) * w * r() ** 0.4)).multiply(turn(r(), r() * 6, r() * 0.5)).multiply(new M4().makeScale(s * 1.2, s * 0.6, s)), [0.25 * q, 0.24 * q, 0.22 * q]) } firm(a, d, 0.6) }
   g.add(wood.mesh(wooden('deck', 0.82, [1.9, 1.75, 1.6], 1.3)), odd.mesh(plain(0.5)), face)
