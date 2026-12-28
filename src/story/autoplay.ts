@@ -11,7 +11,7 @@ const DAY: Step[] = [[7.02, 0.9], [7.97, FILM.day / FPS], [8, 0.04]]
 const NIGHT: Step[] = [[8.2, FILM.dusk / FPS + 0.2], [8.81, FILM.night / FPS], [8.82, 0.3]]
 const START = 6.9, DRIVES = [...DAY, ...NIGHT]
 /** How much quicker than first written the story plays. The drives keep the speed they were filmed at. */
-const PACE = 1.25
+const PACE = 1.45
 const reading = (...steps: Step[]) => steps.map(([to, seconds]): Step => [to, seconds / PACE])
 /** The whole story by itself: slow while there is something to read or to watch, quicker in between. */
 const TOUR: Step[] = [
