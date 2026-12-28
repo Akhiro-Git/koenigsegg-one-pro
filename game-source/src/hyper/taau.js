@@ -1,5 +1,5 @@
 // @ts-nocheck
-/* three.js TAAUNode (MIT), changed in some places: it can be told to forget its history, old pixels are held less firmly, and what comes out from behind something starts afresh. */
+/* three.js TAAUNode (MIT), changed in some places: it can be told to forget its history, old pixels are held less firmly, what comes out from behind something starts afresh, and the picture before is read without softening it. */
 import { HalfFloatType, Vector2, RenderTarget, RendererUtils, QuadMesh, NodeMaterial, Node, NodeUpdateType, Matrix4 } from 'three/webgpu';
 import { float, Fn, texture, uniform, uv, vec2, vec4, luminance, convertToTexture, passTexture, velocity, ivec2, mix, context, OnBeforeRenderPipeline, OnAfterRenderPipeline, safeHalfFloat, getViewPosition } from 'three/tsl';
 import { clipAABB, flickerReduction, sampleCurrentDepth } from 'three/addons/tsl/utils/TAAUtils.js';
@@ -588,7 +588,15 @@ class TAAUNode extends Node {
 			const minColor = mean.sub( variance );
 			const maxColor = mean.add( variance );
 
-			const historyRead = safeHalfFloat( historyNode.sample( historyUV ) );
+			// The old picture is read through a curve over 4 x 4 of its points. Read in the plain way, a car that shifts by parts of a
+			// point from one picture to the next would get softer with every one of them.
+			const sizeOut = vec2( historyNode.size() ), spotH = historyUV.mul( sizeOut ).toConst(), mid = spotH.sub( 0.5 ).floor().add( 0.5 ).toConst(), f = spotH.sub( mid ).toConst();
+			const w0 = f.mul( f.mul( f.mul( - 0.5 ).add( 1 ) ).sub( 0.5 ) ).toConst(), w1 = f.mul( f ).mul( f.mul( 1.5 ).sub( 2.5 ) ).add( 1 ).toConst(), w2 = f.mul( f.mul( f.mul( - 1.5 ).add( 2 ) ).add( 0.5 ) ).toConst(), w3 = f.mul( f ).mul( f.mul( 0.5 ).sub( 0.5 ) ).toConst();
+			const w12 = w1.add( w2 ).toConst(), a0 = mid.sub( 1 ).div( sizeOut ).toConst(), a3 = mid.add( 2 ).div( sizeOut ).toConst(), a12 = mid.add( w2.div( w12 ) ).div( sizeOut ).toConst();
+			const parts = [ [ a12.x, a0.y, w12.x.mul( w0.y ) ], [ a0.x, a12.y, w0.x.mul( w12.y ) ], [ a12.x, a12.y, w12.x.mul( w12.y ) ], [ a3.x, a12.y, w3.x.mul( w12.y ) ], [ a12.x, a3.y, w12.x.mul( w3.y ) ] ];
+			const sumH = vec4( 0 ).toVar(), allH = float( 0 ).toVar();
+			for ( const [ x, y, w ] of parts ) { sumH.addAssign( safeHalfFloat( historyNode.sample( vec2( x, y ) ) ).mul( w ) ); allH.addAssign( w ); }
+			const historyRead = sumH.div( allH ).max( 0 ).toConst();
 			const historyColor = changed ? vec4( historyRead.rgb.mul( changed.x ), historyRead.a ).toConst() : historyRead;
 			const clippedHistoryColor = clipAABB( mean.clamp( minColor, maxColor ), historyColor, minColor, maxColor );
 

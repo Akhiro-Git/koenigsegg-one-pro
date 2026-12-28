@@ -18,6 +18,8 @@ const { pass, mrt, output, normalView, diffuseColor, velocity, packNormalToRGB, 
 /** Where the nearest cars stand: the ground under them sees less of the sky. */
 export const FEET = Array.from({ length: 5 }, () => ({ a: uniform(new THREE.Vector4(0, 0, 0, 1)), b: uniform(new THREE.Vector4(1, 1, 0, 0)) }))
 const WIDE = 0.7
+/** How much crisper our own car is drawn, from 0 to 1. Much more than this shows a grid on the paint. */
+const CRISP = 0.5
 /** Where our own car stood in the picture before. */
 export const LEFT = { a: uniform(new THREE.Vector4(0, 0, 0, 1)), b: uniform(new THREE.Vector4(1, 1, 0, 0)) }
 /** How far a place on the ground is from under a car, and whether it is ground at all. */
@@ -148,6 +150,15 @@ export function buildPost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, ca
     const here = uv(), wet = lens(here, aspect).toVar(), q = wet.xy, one = full.sample(q).rgb.toVar()
     // inside a drop the picture is small and a little out of focus
     If(wet.w.greaterThan(0.02), () => { for (const [x, y] of [[1, 0.4], [-0.4, 1], [-1, -0.4], [0.4, -1]]) one.addAssign(full.sample(q.add(vec2(x, y).mul(wet.w.mul(0.006)))).rgb); one.divAssign(5) })
+    // our car is drawn a touch crisper (FidelityFX RCAS, by AMD, MIT): what differs from its neighbours differs a little more, but never leaves their range
+    const mid = FEET[0].a.xy.sub(light.eye.xz), to = vec3(mid.x, FEET[0].b.z.add(0.6).sub(light.eye.y), mid.y), line = world.mul(vec4(getViewPosition(q, float(0.5), inverse), 0)).xyz.normalize(), on = smoothstep(3.1, 2.2, to.sub(line.mul(to.dot(line))).length()).mul(smoothstep(1.6, 2.6, to.length())).mul(smoothstep(60, 40, to.length())).mul(CRISP).toVar()
+    If(on.greaterThan(0.01).and(wet.w.lessThan(0.02)), () => {
+      const dot1 = vec2(1).div(vec2(full.size())), tame = (v: N) => v.div(v.dot(vec3(0.2126, 0.7152, 0.0722)).add(1)), four = [[0, -1], [-1, 0], [1, 0], [0, 1]].map(([x, y]) => tame(full.sample(q.add(vec2(x, y).mul(dot1))).rgb).toVar()), e = tame(one).toVar()
+      const low4 = four.reduce((m, v) => m.min(v)).toVar(), top4 = four.reduce((m, v) => m.max(v)).min(0.999).toVar()
+      const lobe3 = low4.div(top4.mul(4).max(1e-4)).negate().max(top4.oneMinus().div(low4.mul(4).sub(4).min(-1e-4))), lobe = lobe3.x.max(lobe3.y).max(lobe3.z).min(0).max(-0.1875).mul(on).toVar()
+      const out = four.reduce((m, v) => m.add(v)).mul(lobe).add(e).div(lobe.mul(4).add(1)).max(0).toVar()
+      one.assign(out.div(out.dot(vec3(0.2126, 0.7152, 0.0722)).oneMinus().max(0.004)))
+    })
     const c = one.add((shine as N).sample(q).rgb.mul(0.16)).mul(exposure).mul(wet.z).toVar()
     // whatever floats in the air was drawn on its own sheet
     { const l = floating.sample(q); c.assign(c.mul(l.a.oneMinus()).add(l.rgb.mul(exposure))) }
