@@ -10,13 +10,20 @@ import { cabin, HANDS, mirror, panes, screen, seat, shown, turning } from './ins
 import { T, type N } from './kit'
 import { P as KIND } from './phone'
 import { around, polished } from './probe'
-const { attribute, uniform, varying, vec2, vec3, vec4, float, texture, uv, positionGeometry, normalGeometry, mix, smoothstep, step, select, sin, cos, transformNormalToView, dot, exp, normalView, positionViewDirection } = T
+import { chains } from './chains'
+import { join } from './merge'
+import { whirl } from './whirl'
+const { attribute, uniform, varying, vec2, vec3, vec4, float, texture, uv, positionGeometry, normalGeometry, mix, smoothstep, step, select, sin, cos, transformNormalToView, dot, exp, normalView, positionViewDirection, positionPrevious, interleavedGradientNoise, screenCoordinate, Fn } = T
 
 const LENGTH = 4.5
 const u = {
   paint: uniform(new THREE.Color()), accent: uniform(new THREE.Color()), wheel: uniform(new THREE.Color()), head: uniform(0.3), tail: uniform(0.45),
   spin: uniform(new THREE.Vector4(0, 0, 0, 0)), travel: uniform(new THREE.Vector4(0, 0, 0, 0)), turn: uniform(new THREE.Vector2()), axles: uniform(new THREE.Vector4()), hot: uniform(new THREE.Vector4(0, 0, 0, 0)),
+  // the same in the last picture, how much each rim is a blur, and a number that changes with every picture
+  spin0: uniform(new THREE.Vector4(0, 0, 0, 0)), travel0: uniform(new THREE.Vector4(0, 0, 0, 0)), turn0: uniform(new THREE.Vector2()), whirl: uniform(new THREE.Vector4(0, 0, 0, 0)), grain: uniform(0), chain: uniform(0),
 }
+/** Fine noise that is new in every picture, so that things can fade without glass. */
+const grain = interleavedGradientNoise(screenCoordinate.xy.add(u.grain))
 const INSIDE = ['Seats', 'InCarbonFiber', 'Cockpit', 'Emissive', 'Steel']
 
 export async function buildCar() {
@@ -26,10 +33,13 @@ export async function buildCar() {
   scene.updateMatrixWorld(true)
   const src: THREE.Mesh[] = []
   scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) src.push(o as THREE.Mesh) })
+  // the tyres first: they tell where the axles are
+  src.sort((a, b) => Number((b.material as THREE.Material).name === 'Tyre') - Number((a.material as THREE.Material).name === 'Tyre'))
   const box = new THREE.Box3().setFromObject(scene), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3())
   const floorY = new THREE.Box3().setFromObject(src.find((o) => (o.material as THREE.Material).name === 'Tyre')!).min.y, k = LENGTH / size.z
   const place = new THREE.Matrix4().makeScale(k, k, k).multiply(new THREE.Matrix4().makeTranslation(-mid.x, -floorY, -mid.z))
   const car = new THREE.Group()
+  let spun: THREE.Mesh | undefined, net: THREE.Mesh | undefined, shots = 0
   // which of the four wheels a point belongs to: front left, front right, rear left, rear right
   const P = positionGeometry, which = select(P.z.greaterThan(0), select(P.x.greaterThan(0), vec4(1, 0, 0, 0), vec4(0, 1, 0, 0)), select(P.x.greaterThan(0), vec4(0, 0, 1, 0), vec4(0, 0, 0, 1)))
   const front = P.z.greaterThan(0), ax = select(front, u.axles.xy, u.axles.zw)
@@ -74,11 +84,37 @@ export async function buildCar() {
       m.side = THREE.DoubleSide
     }
     if (wheel) {
-      const spin = dot(which, u.spin), steer = select(front, dot(which.xy, u.turn), 0.0), drop = dot(which, u.travel), pivot = vec3(select(P.x.greaterThan(0), 0.9, -0.9), 0, u.axles.x)
-      const axis = vec3(0, ax.y, ax.x), a = rolls ? roll(P.sub(axis), spin.negate()).add(axis) : P, b = select(front, swing(a.sub(pivot), steer).add(pivot), a)
-      m.positionNode = b.add(vec3(0, drop, 0))
-      const n1 = rolls ? roll(normalGeometry, spin.negate()) : normalGeometry
+      const pivot = vec3(select(P.x.greaterThan(0), 0.9, -0.9), 0, u.axles.x), axis = vec3(0, ax.y, ax.x)
+      const pose = (spin: N, turn: N, travel: N) => { const steer = select(front, dot(which.xy, turn), 0.0), a = rolls ? roll(P.sub(axis), dot(which, spin).negate()).add(axis) : P; return select(front, swing(a.sub(pivot), steer).add(pivot), a).add(vec3(0, dot(which, travel), 0)) }
+      // where each point was in the last picture, or the wheels would smear
+      m.positionNode = Fn(() => { positionPrevious.assign(pose(part === 'Rims' ? u.spin0 : u.spin, u.turn0, u.travel0)); return pose(u.spin, u.turn, u.travel) })()
+      const steer = select(front, dot(which.xy, u.turn), 0.0), n1 = rolls ? roll(normalGeometry, dot(which, u.spin).negate()) : normalGeometry
       m.normalNode = transformNormalToView(varying(select(front, swing(n1, steer), n1))).normalize()
+      if (part === 'Rims') {
+        const [fz, fy, rz, ry] = u.axles.value.toArray(), q = g.getAttribute('position'), far = [0, 0]
+        for (let i = 0; i < q.count; i++) { const f = q.getZ(i) > 0 ? 0 : 1; far[f] = Math.max(far[f], Math.hypot(q.getY(i) - [fy, ry][f], q.getZ(i) - [fz, rz][f])) }
+        const reach = select(front, far[0] * 0.9, far[1] * 0.9), blur = varying(dot(which, u.whirl)), inner = varying(P.sub(axis).yz.length().sub(reach))
+        m.maskNode = inner.greaterThan(0).or(grain.greaterThanEqual(blur))
+        const disc = join([[1, 0], [-1, 0], [1, 1], [-1, 1]].map(([side, b]) => whirl(g, (x, z) => x * side > 0 && z > 0 === !b, [fy, ry][b], [fz, rz][b], far[b] * 0.905, side)), ['position', 'normal', 'aFull']), full = varying(attribute('aFull', 'vec3')), w = new THREE.MeshPhysicalNodeMaterial({ metalness: 1, roughness: 0.4 })
+        w.name = 'Whirl'
+        w.positionNode = Fn(() => { positionPrevious.assign(pose(u.spin, u.turn0, u.travel0)); return pose(u.spin, u.turn, u.travel) })()
+        w.normalNode = transformNormalToView(varying(select(front, swing(normalGeometry, steer), normalGeometry))).normalize()
+        // between the spokes one sees the dark inside and the brake disc
+        const rotor = smoothstep(0.075, 0.085, full.z).mul(smoothstep(0.2, 0.19, full.z)), lit = full.y.mul(1.7).clamp(0, 1).mul(0.55).add(0.45)
+        w.colorNode = mix(mix(vec3(0.012), vec3(0.09), rotor), u.wheel.mul(0.74).mul(lit), full.x); w.metalnessNode = mix(float(0.5), float(1), full.x)
+        w.emissiveNode = vec3(1, 0.16, 0.02).mul(varying(dot(which, u.hot))).mul(rotor).mul(full.x.oneMinus())
+        w.maskNode = grain.lessThan(blur); w.envNode = around(lit); w.mrtNode = polished
+        spun = new THREE.Mesh(disc, w); spun.frustumCulled = false; spun.receiveShadow = true; spun.name = 'Whirl'; spun.visible = false; car.add(spun)
+      }
+      if (part === 'Tyre') {
+        const s = new THREE.MeshPhysicalNodeMaterial({ color: '#b9bcc0', metalness: 1, roughness: 0.34 })
+        s.name = 'Chains'; s.positionNode = m.positionNode; s.normalNode = m.normalNode
+        const hide = attribute('aOut', 'vec3').mul(u.chain.oneMinus().mul(-0.022)), low = (spin: N, turn: N, travel: N) => { const steer = select(front, dot(which.xy, turn), 0.0), a = roll(P.add(hide).sub(axis), dot(which, spin).negate()).add(axis); return select(front, swing(a.sub(pivot), steer).add(pivot), a).add(vec3(0, dot(which, travel), 0)) }
+        s.positionNode = Fn(() => { positionPrevious.assign(low(u.spin, u.turn0, u.travel0)); return low(u.spin, u.turn, u.travel) })()
+        // turning fast, the net is only a shimmer over the rubber
+        s.maskNode = grain.greaterThanEqual(varying(dot(which, u.whirl)).mul(0.6)); s.envNode = around(0.7); s.mrtNode = polished
+        net = new THREE.Mesh(chains(g, u.axles.value.toArray()), s); net.frustumCulled = false; net.receiveShadow = true; net.name = 'Chains'; net.visible = false; car.add(net)
+      }
       if (part === 'DiskBrake') m.emissiveNode = vec3(1, 0.16, 0.02).mul(varying(dot(which, u.hot))).mul(mask.g.oneMinus())
     }
     if (HANDS.includes(part)) {
@@ -114,6 +150,16 @@ export async function buildCar() {
   return {
     group: car, light: u, wing: (k: number) => tiltWing(wing, k),
     dress(s: Spec) { u.paint.value.set(PAINTS[s.paint].color); u.accent.value.set(ACCENTS[s.accent].color); u.wheel.value.set(WHEELS[s.wheel].color) },
-    move({ wheels: w }: CarState) { u.spin.value.set(w[0].angle, w[1].angle, w[2].angle, w[3].angle); u.travel.value.set(w[0].travel, w[1].travel, w[2].travel, w[3].travel); u.turn.value.set(w[0].steer, w[1].steer); const h = (i: number) => Math.max(0, (w[i].disc - 420) / 300) ** 1.6 * 2.5; u.hot.value.set(h(0), h(1), h(2), h(3)) },
+    /** `chain`: how far the snow chains are out, from 0 to 1. */
+    move({ wheels: w }: CarState, chain = 0) {
+      u.chain.value = chain; if (net) net.visible = chain > 0
+      u.spin0.value.copy(u.spin.value); u.travel0.value.copy(u.travel.value); u.turn0.value.copy(u.turn.value)
+      const four = (to: { value: THREE.Vector4 }, f: (i: number) => number) => to.value.set(f(0), f(1), f(2), f(3))
+      four(u.spin, (i) => w[i].angle); four(u.travel, (i) => w[i].travel); u.turn.value.set(w[0].steer, w[1].steer)
+      four(u.hot, (i) => Math.max(0, (w[i].disc - 420) / 300) ** 1.6 * 2.5)
+      four(u.whirl, (i) => THREE.MathUtils.smoothstep(Math.abs(w[i].spin), 20, 46))
+      u.grain.value = (shots = (shots + 1) % 16) * 5.588238
+      if (spun) spun.visible = Math.max(...u.whirl.value.toArray()) > 0
+    },
   }
 }

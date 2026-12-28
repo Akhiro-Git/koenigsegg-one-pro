@@ -1,13 +1,25 @@
-/** The camera can be turned all the way round the car by dragging, and moved closer or further with the wheel or two fingers. */
+/**
+ * The camera can be turned all the way round the car, and moved closer or further with the wheel or two fingers. While driving it
+ * follows the mouse without a button held; the browser then hides the pointer until Esc is pressed. On glass it is dragged.
+ */
 export const view = { az: 0, el: 0, zoom: 1, held: false, idle: 9 }
 
-export function watchView(el: HTMLElement) {
+let refused = false
+/** Lets the mouse turn the camera. The browser only allows it right after a click. */
+export function grabView(el: HTMLElement) {
+  if (document.pointerLockElement === el || !el.requestPointerLock) { refused ||= !el.requestPointerLock; return }
+  try { Promise.resolve(el.requestPointerLock()).then(() => { refused = false }, () => { refused = true }) } catch { refused = true }
+}
+
+/** `free`: whether the mouse turns the camera just by moving. */
+export function watchView(el: HTMLElement, free = () => false) {
   const down = new Map<number, { x: number; y: number }>()
   let apart = 0
   const spread = () => { const [a, b] = [...down.values()]; return Math.hypot(a.x - b.x, a.y - b.y) }
   const zoom = (k: number) => { view.zoom = Math.max(0.6, Math.min(2.6, view.zoom * k)); view.idle = 0 }
   const press = (e: PointerEvent) => {
     if (e.button > 0) return
+    if (e.pointerType === 'mouse' && free()) { grabView(el); return }
     down.set(e.pointerId, { x: e.clientX, y: e.clientY })
     el.setPointerCapture(e.pointerId)
     view.held = true
@@ -15,7 +27,15 @@ export function watchView(el: HTMLElement) {
     if (down.size === 2) apart = spread()
   }
   const move = (e: PointerEvent) => {
-    const was = down.get(e.pointerId)
+    const was = down.get(e.pointerId), far = Math.abs(e.movementX) + Math.abs(e.movementY)
+    if (!was && e.pointerType === 'mouse' && free() && (refused || document.pointerLockElement === el)) {
+      // now and then a browser reports one huge jump, which nobody made
+      if (far > 400) return
+      view.az -= e.movementX * 0.0032
+      view.el = Math.max(-0.16, Math.min(1.35, view.el + e.movementY * 0.0026))
+      if (far > 1) view.idle = 0
+      return
+    }
     if (!was) return
     const dx = e.clientX - was.x, dy = e.clientY - was.y
     was.x = e.clientX
@@ -39,6 +59,7 @@ export function watchView(el: HTMLElement) {
   el.addEventListener('pointercancel', lift)
   el.addEventListener('wheel', wheel, { passive: false })
   return () => {
+    if (document.pointerLockElement === el) document.exitPointerLock()
     el.style.cursor = ''
     el.removeEventListener('pointerdown', press)
     el.removeEventListener('pointermove', move)

@@ -5,7 +5,7 @@
  */
 export type Vec = [number, number, number]
 export type Help = 0 | 1 | 2 // off, sport, full
-export type Tyre = 'road' | 'cup' | 'slick' | 'winter'
+export type Tyre = 'road' | 'cup' | 'slick' | 'winter' | 'chain'
 export type Setup = {
   rideF: number; rideR: number // millimetres above or below normal
   spring: number; damper: number; bars: number // 1 is normal
@@ -23,6 +23,7 @@ export const TYRES: Record<Tyre, { label: string; note: string; grip: number; be
   cup: { label: 'Cup tyres', note: 'What the car was made for', grip: 1.56, best: 80, wear: 1, wet: 0.66, snow: 0.2 },
   slick: { label: 'Slicks', note: 'Most grip when hot, none in the wet', grip: 1.76, best: 95, wear: 1.8, wet: 0.38, snow: 0.13 },
   winter: { label: 'Winter tyres', note: 'Soft with deep grooves, made for snow', grip: 1.12, best: 40, wear: 1.3, wet: 0.88, snow: 0.5 },
+  chain: { label: 'Snow chains', note: 'Steel that bites into snow and ice', grip: 1.3, best: 40, wear: 0.6, wet: 0.8, snow: 0.8 },
 }
 
 /** With help the tyres hold more to the side than real ones, and the car follows the steering wheel more eagerly. Without help nothing is added. */
@@ -87,7 +88,7 @@ export function makeCar(x: number, z: number, yaw: number, ground: Ground, sizes
   return {
     p: [x, ground.height(x, z) + HIGH, z] as Vec, v: [0, 0, 0] as Vec, w: [0, 0, 0] as Vec, // w: turning speed in the car's own axes
     q: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)] as [number, number, number, number],
-    wheels, wheel: 0, gas: 0, brake: 0,
+    wheels, wheel: 0, ask: 0, gas: 0, brake: 0,
     revs: IDLE / RPM, boost: 0, gear: 1, next: 1, shifting: 0, since: 9, hold: 1, cut: 0, limit: 0, clutch: 0, // gear -1 is reverse
     speed: 0, slip: 0, yaw, push: 0, side: 0, // along the nose, sideways to the left, and the g-forces
     wing: 0, downF: 0, downR: 0, drag: 0, scrape: 0, thump: 0,
@@ -192,7 +193,10 @@ function step(c: CarState, input: Input, set: Setup, ground: Ground, dt: number)
     // on a road, the hands follow the way it bends
     aim = clamp(aim + (input.guide ?? 0), -LOCK, LOCK)
   }
-  const quick = input.exact ? 14 : (input.steer === 0 || aim * c.wheel < 0 ? 5.2 : 3.6) * (0.3 + 0.7 / (1 + (pace / 34) ** 2))
+  // a key is pressed at once, but hands take up a turn and let go of it smoothly
+  c.ask = input.exact ? aim : c.ask + (aim - c.ask) * Math.min(1, dt / (0.085 - 0.067 * ramp(14, 34, pace)))
+  aim = c.ask
+  const quick = input.exact ? 14 : (input.steer === 0 || aim * c.wheel < 0 ? 5.2 : 3.6) * (0.62 + 0.38 * ramp(12, 32, pace)) * (0.3 + 0.7 / (1 + (pace / 34) ** 2))
   // at speed the wheel takes a moment to reach the full bend, so that a tap only moves the car over a little
   const swift = input.exact ? 99 : (aim * c.wheel < 0 || Math.abs(aim) < Math.abs(c.wheel) ? 1.5 : 1) * Math.max(0.09, Math.abs(aim)) / (0.02 + 0.3 * rush)
   // a tap on the keys while pulling away turns the wheels softly, so that the car does not twitch
@@ -223,11 +227,11 @@ function step(c: CarState, input: Input, set: Setup, ground: Ground, dt: number)
     drop[i] = w.travel + ride
     rise[i] = w.v - (c.v[1] + wz * px - wx * pz)
   }
-  const bars = BARS * set.bars, third = THIRD * set.spring * (drop[2] + drop[3]) / 2
+  const up = [Math.max(0, set.rideF) / 1000, Math.max(0, set.rideR) / 1000], bars = BARS * set.bars, third = THIRD * set.spring * (drop[2] + drop[3]) / 2
   let heavy = 0, hold = 0
   for (let i = 0; i < 4; i++) {
     const w = W[i], front = i < 2, other = i ^ 1, share = SPRUNG * G * (front ? FRONT : 1 - FRONT) / 2
-    const t = w.travel, d = rise[i]
+    const t = w.travel + up[i < 2 ? 0 : 1], d = rise[i] // a raised car has as much room to move as before
     let s = share + SPRING[i] * set.spring * drop[i] + bars * (front ? set.barSplit : 1 - set.barSplit) * (drop[i] - drop[other]) + (front ? 0 : third)
     // dampers: firmer on the way out, and they give way to a sharp bump
     const D = DAMP[i] * set.damper * Math.sqrt(set.spring)
@@ -292,7 +296,7 @@ function step(c: CarState, input: Input, set: Setup, ground: Ground, dt: number)
     const y = by - HIGH, rx = bx * lx + y * ux + bz * fx, ry = bx * ly + y * uy + bz * fy, rz = bx * lz + y * uz + bz * fz
     const deep = ground.height(c.p[0] + rx, c.p[2] + rz, c.p[1]) - W[bz > 1 ? 0 : 2].sink * 0.9 - (c.p[1] + ry)
     if (deep <= 0) continue
-    const vy = c.v[1] + wz * rx - wx * rz, hit = clamp(160e3 * deep - 5000 * vy, 0, 30e3), vh = Math.hypot(c.v[0], c.v[2]), rub = vh > 0.1 ? (0.35 * hit) / vh : 0
+    const vy = c.v[1] + wz * rx - wx * rz, hit = clamp(160e3 * deep - 5000 * vy, 0, 30e3), vh = Math.hypot(c.v[0], c.v[2]), rub = vh > 0.1 ? ((0.08 + 0.27 * ramp(1, 6, vh)) * hit) / vh : 0
     push(rx, ry, rz, -c.v[0] * rub, hit, -c.v[2] * rub)
     c.scrape = Math.max(c.scrape, Math.min(1, vh / 8))
     c.thump = Math.max(c.thump, clamp(-vy / 2, 0, 1))
@@ -300,6 +304,8 @@ function step(c: CarState, input: Input, set: Setup, ground: Ground, dt: number)
 
   // ---- brakes, with help
   const G1 = ratio(c.gear, set), want = c.brake * 14500, lockK = set.help === 2 ? 0.088 : 0.12
+  // with no foot on a pedal the car rolls to a stop and stays there
+  const idle = set.help > 0 && set.auto && pace < 4 && !input.gas && !input.brake
   const drive = [0, 0, 0, 0], slowT = [0, 0, 0, 0]
   for (let i = 0; i < 4; i++) {
     const w = W[i], front = i < 2, fade = 1 - 0.35 * ramp(850, 1150, w.disc)
@@ -311,7 +317,8 @@ function step(c: CarState, input: Input, set: Setup, ground: Ground, dt: number)
     } else w.abs = 1
     t *= w.abs
     if (input.hand && !front) t = Math.max(t, 5200)
-    slowT[i] = t + (load0(w.load) + w.load * w.drag) * w.r
+    if (idle) t = Math.max(t, pace < 0.8 ? 1500 : 150)
+    slowT[i] = t + (load0(w.load) + w.load * w.drag) * w.r + (w.load ? 0 : 45) // in the air a wheel soon stops turning
     w.disc += dt * ((t * Math.abs(w.spin)) / (front ? 3200 : 2700) - (w.disc - 25) * (0.012 + 0.0011 * pace))
   }
   c.hold += (hold - c.hold) * Math.min(1, dt * 12)
@@ -339,7 +346,7 @@ function step(c: CarState, input: Input, set: Setup, ground: Ground, dt: number)
   c.cut += (cutAim - c.cut) * Math.min(1, dt * (cutAim > c.cut ? 90 : 14))
   if (c.cut > 0.08 && c.gas > 0.2) c.working.tc = true
   const blip = c.shifting > 0 && c.next < c.gear ? 0.7 : 0
-  const open = c.limit > 0 ? 0 : c.shifting > 0 && c.next >= c.gear ? 0.05 : Math.max(blip, c.gas * (back ? 0.45 : 1) * trim * (1 - 0.96 * c.cut))
+  const open = c.limit > 0 ? 0 : c.shifting > 0 && c.next >= c.gear ? 0.05 : Math.max(blip, c.gas * (back ? 0.7 : 1) * trim * (1 - 0.96 * c.cut))
   const full = ramp(1400, 3600, rpm) * Math.min(1, c.gas * 1.15), lag = full > c.boost ? 0.16 + 0.75 * (1 - ramp(1500, 5200, rpm)) : 0.28
   c.boost += ((full - c.boost) * dt) / lag
   let torque = open * (at(ASLEEP, rpm) + at(BOOSTED, rpm) * c.boost) - (1 - open) * (38 + rpm * 0.021)
@@ -347,7 +354,7 @@ function step(c: CarState, input: Input, set: Setup, ground: Ground, dt: number)
 
   // the clutch bites as the revs rise when pulling away, and then stays shut
   const axle = (W[2].spin + W[3].spin) / 2, shaft = axle * G1, launch = 1200 + 3000 * c.gas
-  const shut = shaft * RPM > 1500 && c.shifting <= 0 ? 1 : c.shifting > 0 ? 0 : ramp(IDLE + 150, launch, rpm) * (c.gas > 0.02 || Math.abs(shaft * RPM) > IDLE + 100 ? 1 : 0)
+  const shut = idle ? 0 : shaft * RPM > 1500 && c.shifting <= 0 ? 1 : c.shifting > 0 ? 0 : ramp(IDLE + 150, launch, rpm) * (c.gas > 0.02 || Math.abs(shaft * RPM) > IDLE + 100 ? 1 : 0)
   c.clutch += clamp(shut - c.clutch, -40 * dt, 16 * dt)
   const inertia = (2 * SPIN_I[2]) / (G1 * G1), road = (W[2].fx * W[2].r + W[3].fx * W[3].r + (slowT[2] * Math.sign(W[2].spin) + slowT[3] * Math.sign(W[3].spin))) / G1
   const same = ((c.revs - shaft) / dt + torque / ENGINE_I + road / inertia) / (1 / ENGINE_I + 1 / inertia), grab = CLUTCH * c.clutch, through = clamp(same, -grab, grab)

@@ -5,8 +5,8 @@ import { ACCENTS, DEFAULT_SPEC, PAINTS, WHEELS, type Spec } from '../car/options
 import { keepSound, savedSound, savedSpec } from '../drive/door'
 import { driveSound } from '../drive/engine'
 import { watchKeys } from '../drive/keys'
-import { settleView, view, watchView } from '../drive/view'
-import { CENTRE, driveCar, knock, LIMIT, makeCar, TOP, type CarState, type Input } from '../sim/chassis'
+import { grabView, settleView, view, watchView } from '../drive/view'
+import { CENTRE, LIMIT, makeCar, TOP, type CarState, type Input, type Setup } from '../sim/chassis'
 import { savedSetup } from '../sim/Garage'
 import { watchPads } from '../sim/pad'
 import { Thumbs } from '../sim/Thumbs'
@@ -19,7 +19,8 @@ import { rolling } from './roll'
 import { buildStage } from './stage'
 import { after, HOUR, SKY, type Air } from './weather'
 import { nearestRoad } from './rescue'
-import { COUNT, ground, guide, marks, onRoad, START, wallAt } from './world'
+import { solid, type Thing } from './solid'
+import { COUNT, ground, guide, marks, onRoad, road, START } from './world'
 
 type Stage = Awaited<ReturnType<typeof buildStage>>
 const q = new URLSearchParams(location.search), HOLD = q.has('hold')
@@ -33,9 +34,9 @@ const place = ((): Place | null => { try { const v = sessionStorage.getItem(PLAC
 /** A phone that runs out of memory closes the page without a word. The note that loading had begun is then still there the next time. */
 const NOTE = 'phone-loading', note = (on: boolean) => { if (PHONE) try { if (on) sessionStorage.setItem(NOTE, '1'); else sessionStorage.removeItem(NOTE) } catch { /* then nothing is noticed */ } }
 const gaveUp = () => { try { return PHONE && sessionStorage.getItem(NOTE) === '1' } catch { return false } }
-const KEYS = [['Drive', 'W or ↑'], ['Steer', 'A D or ← →'], ['Brake and reverse', 'S or ↓'], ['Handbrake', 'Space'], ['Driver’s seat', 'C'], ['Look around', 'Drag the mouse'], ['Weather', 'T'], ['Time of day', 'N'], ['Graphics', 'L'], ['Frames a second', 'F'], ['Back to the road', 'R']]
+const KEYS = [['Drive', 'W or ↑'], ['Steer', 'A D or ← →'], ['Brake and reverse', 'S or ↓'], ['Handbrake', 'Space'], ['Driver’s seat', 'C'], ['Look around', 'Move the mouse'], ['Free the mouse', 'Esc'], ['Weather', 'T'], ['Time of day', 'N'], ['Graphics', 'L'], ['Frames a second', 'F'], ['Back to the road', 'R']]
 const PARKED: Input = { gas: 0, brake: 0, steer: 0, hand: false }, ease = (k: number, dt: number) => 1 - Math.exp(-k * dt)
-const HALF_W = 1.0, HALF_L = 2.2, REV = LIMIT / (60 / (2 * Math.PI)), EYE = new THREE.Vector3(0.345, 0.905, -0.12)
+const REV = LIMIT / (60 / (2 * Math.PI)), EYE = new THREE.Vector3(0.345, 0.905, -0.12)
 const link = 'min-h-11 cursor-pointer underline-offset-4 hover:underline'
 
 /** The colours from the website: in the address, or remembered in this tab. */
@@ -110,7 +111,7 @@ export function Drive() {
       stage.current = s; s.car.dress(chosen())
       const fit = () => s.size(innerWidth, innerHeight, Math.min(devicePixelRatio, P.dots))
       fit(); addEventListener('resize', fit)
-      const g = play(s, (text) => setQuip((q) => ({ text, n: q.n + 1 }))), keys = watchKeys(() => g.back(), () => setAir((a) => ({ ...a, hour: after(HOUR, a.hour) })), () => setAir((a) => ({ ...a, sky: after(SKY, a.sky) })), () => {}), pad = watchPads((w) => { if (w === 'back') g.back(); if (w === 'seat') setSeat((v) => (v === 'chase' ? 'driver' : 'chase')) }), unwatch = watchView(el)
+      const g = play(s, (text) => setQuip((q) => ({ text, n: q.n + 1 }))), keys = watchKeys(() => g.back(), () => setAir((a) => ({ ...a, hour: after(HOUR, a.hour) })), () => setAir((a) => ({ ...a, sky: after(SKY, a.sky) })), () => {}), pad = watchPads((w) => { if (w === 'back') g.back(); if (w === 'seat') setSeat((v) => (v === 'chase' ? 'driver' : 'chase')) }), unwatch = watchView(el, () => !PHONE && live.current.going)
       reset.current = g.back
       off = () => { removeEventListener('resize', fit); keys.stop(); pad.stop(); unwatch(); cancelAnimationFrame(raf); s.renderer.setAnimationLoop(null); s.renderer.dispose() }
       let last = performance.now(), n = 0, from = last, worst = 0, slow = 0, thrift = false, settled = false, best = 0, tried: { pace: number; sum: number; n: number; undo: () => void } | null = null
@@ -129,7 +130,7 @@ export function Drive() {
       await s.warm(() => frame(1 / 60, (warm += 1 / 60)))
       if (stop) return
       note(false); if (place) g.put(makeCar(place.x, place.z, place.yaw, ground)); else g.cut = true; last = from = performance.now()
-      Object.assign(window, { stage: s, game: g, frame })
+      Object.assign(window, { stage: s, game: g, frame, land: { onRoad, marks, ground } })
       canvas.style.opacity = '1'
       if (!HOLD) s.renderer.setAnimationLoop(() => {
         const t = performance.now(), dt = Math.min(0.05, (t - last) / 1000)
@@ -183,7 +184,7 @@ export function Drive() {
     addEventListener('keydown', f)
     return () => removeEventListener('keydown', f)
   }, [])
-  const start = () => { ctx.current ??= new AudioContext(); sound.current ??= driveSound(ctx.current, '../hyper/start'); sound.current.volume(heard ? 1 : 0); sound.current.start(); (window as unknown as { game?: { light(): void } }).game?.light(); setGoing(true); if (PHONE) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}) }
+  const start = () => { ctx.current ??= new AudioContext(); sound.current ??= driveSound(ctx.current, '../hyper/start'); sound.current.volume(heard ? 1 : 0); sound.current.start(); (window as unknown as { game?: { light(): void } }).game?.light(); setGoing(true); if (!PHONE) grabView(box.current!); if (PHONE) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}) }
 
   return (
     <main className="touch-manipulation fixed inset-0 overflow-hidden bg-[#15171a] select-none">
@@ -245,7 +246,8 @@ function play(s: Stage, say: (line: string) => void) {
   const rocks = new globalThis.Map<number, { x: number; z: number; r: number }[]>(), into = (to: typeof cells, t: { x: number; z: number; r: number }) => { const k = key(t.x, t.z), l = to.get(k); if (l) l.push(t); else to.set(k, [t]) }
   for (const t of s.trees) if (t.size > 0.3) into(cells, { x: t.x, z: t.z, r: t.r * t.size })
   for (const t of [...s.roadside.solid, ...s.places.solid]) into(rocks, t)
-  const g = { c: fresh() as CarState, aim: START.yaw, far: 0, climb: 0, hurt: 0, tail: 0.45, flap: 0, gas: 0, gear: 1, crackle: 0, calm: 9, cut: true, /** After a reset the handbrake holds the car, also on a slope, until somebody drives. */ parked: false, light: ignite, back() { const { p, yaw } = g.c, to = nearestRoad(p[0], p[1], p[2], yaw, s.traffic.cars); g.put(level(makeCar(to.x, to.z, to.yaw, ground))); g.parked = true; s.roadside.mend() }, put(c: CarState) { g.c = c; g.cut = true; g.parked = false; g.hurt = 0 }, step }
+  const g = { c: fresh() as CarState, aim: START.yaw, far: 0, climb: 0, hurt: 0, tail: 0.45, flap: 0, gas: 0, gear: 1, crackle: 0, calm: 9, cut: true, /** After a reset the handbrake holds the car, also on a slope, until somebody drives. */ parked: false, /** How far the snow chains are on, from 0 to 1. The car then also stands higher. */ chain: 0, light: ignite, back() { const { p, yaw } = g.c, to = nearestRoad(p[0], p[1], p[2], yaw, s.traffic.cars); g.put(level(makeCar(to.x, to.z, to.yaw, ground))); g.parked = true; s.roadside.mend() }, put(c: CarState) { g.c = c; g.cut = true; g.parked = false; g.hurt = 0 }, step }
+  const moved = solid((x, z) => { const l: Thing[] = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = key(x + i * 12, z + j * 12); l.push(...(cells.get(k) ?? []), ...(rocks.get(k) ?? [])) } return l })
   const off = new THREE.Vector3(), cam = s.camera, canopy = (x: number, z: number) => {
     let all = 0
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of cells.get(key(x + i * 12, z + j * 12)) ?? []) all += Math.max(0, 1 - Math.hypot(p.x - x, p.z - z) / 10.5)
@@ -255,34 +257,25 @@ function play(s: Stage, say: (line: string) => void) {
     const m = g.c
     if (input.gas > 0.02 || input.brake > 0.02) g.parked = false
     if (g.parked) input = { ...input, hand: true }
-    driveCar(m, input.exact ? input : { ...input, guide: guide(m.p[0], m.p[2], m.yaw, m.speed, input.steer) }, setup, ground, dt)
+    g.chain = Math.max(0, Math.min(1, g.chain + (road.snow > 0.2 ? dt : -dt) * (g.cut ? 99 : 0.7)))
+    const lift = 45 * g.chain, fitted: Setup = g.chain ? { ...setup, tyre: g.chain > 0.4 ? 'chain' : setup.tyre, rideF: setup.rideF + lift, rideR: setup.rideR + lift } : setup
+    let { bump, scrape } = moved(m, input.exact ? input : { ...input, guide: guide(m.p[0], m.p[2], m.yaw, m.speed, input.steer) }, fitted, dt)
     const line = s.edge.hold(m, input.gas > 0.4, dt)
     if (line) say(line)
-    let bump = m.thump * 0.4, scrape = m.scrape
     const sin = Math.sin(m.yaw), cos = Math.cos(m.yaw), x = m.p[0] - CENTRE.z * sin, z = m.p[2] - CENTRE.z * cos
-    const push = (nx: number, nz: number, deep: number, lx: number, lz: number) => { const hard = knock(m, nx, nz, deep, lx - CENTRE.z * sin, lz - CENTRE.z * cos); bump = Math.max(bump, hard); if (hard && Math.hypot(m.v[0], m.v[2]) > 4) scrape = Math.max(scrape, 0.6) }
-    for (const [a, b] of [[HALF_W, HALF_L], [-HALF_W, HALF_L], [HALF_W, -HALF_L], [-HALF_W, -HALF_L]]) { const lx = a * cos + b * sin, lz = b * cos - a * sin, w = wallAt(x + lx, z + lz, 0.1); if (w) push(w.nx, w.nz, w.deep, lx, lz) }
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of [...(cells.get(key(x + i * 12, z + j * 12)) ?? []), ...(rocks.get(key(x + i * 12, z + j * 12)) ?? [])]) {
-      const dx = p.x - x, dz = p.z - z
-      if (dx * dx + dz * dz > 14) continue
-      const a = dx * cos - dz * sin, b = dx * sin + dz * cos, ca = Math.max(-HALF_W, Math.min(HALF_W, a)), cb = Math.max(-HALF_L, Math.min(HALF_L, b)), d = Math.hypot(a - ca, b - cb)
-      if (d >= p.r || d < 1e-4) continue
-      const na = (ca - a) / d, nb = (cb - b) / d
-      push(na * cos + nb * sin, nb * cos - na * sin, p.r - d, ca * cos + cb * sin, cb * cos - ca * sin)
-    }
     // fences and signs give way, and take a little of the speed with them
     for (const p of s.roadside.touch(x, z, sin, cos, m.v[0], m.v[2], dt)) {
       const pace = Math.hypot(m.v[0], m.v[2]), k = 1 - Math.min(0.12, p.weight + 0.12 / Math.max(3, pace)); m.v[0] *= k; m.v[2] *= k; bump = Math.max(bump, Math.min(0.5, pace * 0.012))
       if (p.long) for (let i = 0; i < 14; i++) { const t = Math.random(), y = s.loose.floor(p.x, p.z); s.loose.add({ x: p.x + (p.long.x - p.x) * t, y: y + 0.3 + Math.random() * 0.7, z: p.z + (p.long.z - p.z) * t, vx: m.v[0] * (0.3 + Math.random() * 0.7) + (Math.random() - 0.5) * 3, vy: 1 + Math.random() * 3.5, vz: m.v[2] * (0.3 + Math.random() * 0.7) + (Math.random() - 0.5) * 3, size: 0.03 + Math.random() ** 2 * 0.09, grow: 0, life: 2 + Math.random() * 1.5, a: 1, c: Math.random() < 0.6 ? [0.42, 0.30, 0.17] : [0.27, 0.24, 0.2], kind: Math.random() < 0.6 ? 'blade' : 'clod', pull: 9.8, hold: 0.3, floor: y + 0.02 }) }
     }
-    const on = onRoad(m.p[0], m.p[2]), crash = s.traffic.update(on && on.i < COUNT && on.far < 7 ? { s: on.s, off: on.off, along: m.v[0] * on.m.dx + m.v[2] * on.m.dz } : undefined, m, dt, cam.position)
+    const on = onRoad(m.p[0], m.p[2]), crash = s.traffic.update(on && on.i < COUNT && on.far < 7 ? { s: on.s, off: on.off, along: m.v[0] * on.m.dx + m.v[2] * on.m.dz, across: m.v[0] * on.m.dz - m.v[2] * on.m.dx } : undefined, m, dt, cam.position)
     if (crash > 0) { bump = Math.max(bump, crash); scrape = Math.max(scrape, 0.5) }
     if (bump > 0.08) sound?.hit(bump)
     g.hurt = Math.max(g.hurt * Math.exp(-6 * dt), bump)
     const body = s.car.group
     body.quaternion.set(...m.q)
     body.position.set(0, -CENTRE.y, -CENTRE.z).applyQuaternion(body.quaternion).add(off.fromArray(m.p))
-    s.car.move(m)
+    s.car.move(m, g.chain)
     inside.update(s.renderer, s.probe.scene, body, m, setup, seat === 'driver')
     s.post.exposure.value += (s.expose() * (seat === 'driver' ? 1.25 : 1) - s.post.exposure.value) * ease(4, dt)
     const pace = Math.abs(m.speed), fast = Math.min(1, pace / TOP), slowing = m.brake > 0.05 || input.hand

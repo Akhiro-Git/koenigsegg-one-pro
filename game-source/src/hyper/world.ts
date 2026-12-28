@@ -380,24 +380,14 @@ export const ground: Ground = {
   },
   grip: (x, z, tyre) => {
     const c = onRoad(x, z)
-    if (!c || c.far > HALF + 0.3) return ((flat(x, z)?.d ?? 1) < 0 ? 0.8 : 0.6) * (1 - 0.32 * footing(x, z).mud) * (1 - 0.3 * road.wet) * (1 - 0.35 * road.snow)
+    if (!c || c.far > HALF + 0.3) return ((flat(x, z)?.d ?? 1) < 0 ? 0.8 : 0.6) * (1 - 0.32 * footing(x, z).mud) * (1 - 0.3 * road.wet) * (1 - 0.45 * (1 - tyre.snow) * road.snow)
     const g = 1 - (1 - tyre.wet) * road.wet
     return road.snow ? g + (tyre.snow - g) * road.snow : g
   },
 }
 export type Wall = { nx: number; nz: number; deep: number }
+/** The water and the edge of the map. */
 export function wallAt(x: number, z: number, room: number): Wall | undefined {
-  const c = onRoad(x, z)
-  if (c && (c.off > 0 ? c.m.left : c.m.right)) {
-    const s = Math.sign(c.off), o = c.far
-    if (o > EDGE - room && o < EDGE + 1 + room) return o < EDGE + 0.5 ? { nx: -c.m.dz * s, nz: c.m.dx * s, deep: o - EDGE + room } : { nx: c.m.dz * s, nz: -c.m.dx * s, deep: EDGE + 1 + room - o }
-  }
-  if (c && (c.off > 0 ? c.m.lineL : c.m.lineR) === 2) {
-    const s = Math.sign(c.off), o = c.far - OUT
-    if (Math.abs(o) < 0.3 + room) return o < 0 ? { nx: -c.m.dz * s, nz: c.m.dx * s, deep: o + 0.3 + room } : { nx: c.m.dz * s, nz: -c.m.dx * s, deep: 0.3 + room - o }
-  }
-  // the edge of the stop on the mountain, except where the track comes in
-  { const dx = x - VIEW.x, dz = z - VIEW.z, d = Math.hypot(dx, dz), f = VIEW.r - 1.1; if (d > f - room && d < f + 1.2 && dx < 6.5 && !(dz < 0 && dx > -3.6)) return { nx: -dx / d, nz: -dz / d, deep: d - f + room } }
   const e = 0.5, s = shore(x, z)
   if (s < room - 3) { const gx = shore(x + e, z) - shore(x - e, z), gz = shore(x, z + e) - shore(x, z - e), l = Math.hypot(gx, gz) || 1; return { nx: gx / l, nz: gz / l, deep: room - 3 - s } }
   const b = border(x, z)

@@ -1,6 +1,7 @@
 /** The places along the way: a wooden house by the lake with flowers on its balcony, a jetty with boats, and a stop high on the mountain. */
 import * as THREE from 'three/webgpu'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { barrier } from './barrier'
 import { BASE, damp, jobs, light, noise, picture, snowed, still, T } from './kit'
 import { COUNT, dice, height, HOUSE, JETTY, landHeight, marks, shore, VIEW, woods } from './world'
 const { attribute, vec2, vec3, vec4, float, texture, positionWorld, normalWorldGeometry, mix, smoothstep, uv, step } = T
@@ -171,8 +172,7 @@ function house(solid: Solid[]) {
   g.add(pine.mesh(wooden('pine', 0.62, [1.42, 1.16, 0.76], 0.9)), white.mesh(wall), roof.mesh(tile), glass.mesh(pane, false), odd.mesh(colours), deck.mesh(wooden('deck', 0.8, [1.7, 1.5, 1.3], 1.2)))
   g.applyMatrix4(H)
   const at = (x: number, z: number, rad: number) => { const p = new THREE.Vector3(x, 0, z).applyMatrix4(H); solid.push({ x: p.x, z: p.z, r: rad }) }
-  for (let x = -W + 0.7; x <= W - 0.7; x += 0.8) { at(x, F - 0.7, 0.8); at(x, B + 0.7, 0.8) }
-  for (let z = B + 0.7; z <= F - 0.7; z += 0.8) { at(-W + 0.7, z, 0.8); at(W - 0.7, z, 0.8) }
+  barrier([[-W, F], [W, F], [W, B], [-W, B]].map(([x, z]): [number, number] => { const p = new THREE.Vector3(x, 0, z).applyMatrix4(H); return [p.x, p.z] }), 0.15, 9, true)
   at(2.2, F + 2.1, 0.9); at(4.05, F + 2.7, 0.2)
   return { group: g, frame: H }
 }

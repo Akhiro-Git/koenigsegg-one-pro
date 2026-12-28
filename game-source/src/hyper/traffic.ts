@@ -5,7 +5,7 @@ import { CENTRE } from '../sim/chassis'
 import { T, type N } from './kit'
 import { P, shapes as fetchShapes } from './phone'
 import { around, polished } from './probe'
-import { COUNT, dice, HALF, LONG, marks, STEP } from './world'
+import { COUNT, dice, HALF, LONG, marks, road, STEP } from './world'
 const { attribute, uniform, varying, vec3, mix, smoothstep, abs, dot, normalView, positionViewDirection } = T
 
 /** What the two cars in a collision weigh, and how hard they are to turn: ours, then theirs. */
@@ -69,18 +69,19 @@ export async function buildTraffic() {
     const wheels = m.wheels.map(([x, y, z, rad, was], k) => { const steer = new THREE.Group(), w = mesh(m.parts[0].wheel, body, true); w.userData = Object.assign(Object.create(data), { rim: shine }); steer.position.set(x, y, z); if (k > 1) w.rotation.y = Math.PI; const spin = new THREE.Group(); spin.add(w); spin.scale.setScalar(rad / was); steer.add(spin); hub.add(steer); return { steer, spin, front: z > 0, rad, w } })
     g.add(shell, pane, hub); group.add(g)
     const way = i % 2 ? 1 : -1
-    return { name, m, g, shell, pane, wheels, data, way, s: ((i + r() * 0.5) / FLEET.length) * LONG, v: 15, turn: 0, half: m.size[2] / 2, wide: m.size[0] / 2 - 0.12, shove: 0, slide: 0, yawed: 0, twist: 0, lod: 0, hit: 0, keen: 0.86 + r() * 0.2, x: 0, z: 0, yaw: 0 }
+    return { name, m, g, shell, pane, wheels, data, way, s: ((i + r() * 0.5) / FLEET.length) * LONG, v: 15, turn: 0, half: m.size[2] / 2, wide: m.size[0] / 2 - 0.12, shove: 0, slide: 0, yawed: 0, twist: 0, aside: 0, swerve: 0, mind: 0, wary: 0, last: 0, lod: 0, hit: 0, keen: 0.86 + r() * 0.2, x: 0, z: 0, yaw: 0 }
   })
   const wrap = (d: number) => ((d % LONG) + LONG * 1.5) % LONG - LONG / 2, at = (s: number) => { const u = (((s % LONG) + LONG) % LONG) / STEP, i = Math.floor(u) % COUNT, a = marks[i], b = marks[(i + 1) % COUNT], f = u - Math.floor(u); return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f, dx: a.dx + (b.dx - a.dx) * f, dz: a.dz + (b.dz - a.dz) * f, bank: a.bank + (b.bank - a.bank) * f, bend: a.bend, rise: (b.y - a.y) / STEP } }
   const m4 = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3()
   return {
     group, cars,
     /** Drives everyone on by one step. Gives back how hard somebody was hit. */
-    update(me: { s: number; off: number; along: number } | undefined, car: CarState | undefined, dt: number, eye: THREE.Vector3) {
+    update(me: { s: number; off: number; along: number; across: number } | undefined, car: CarState | undefined, dt: number, eye: THREE.Vector3) {
       let bump = 0
       for (const c of cars) {
         // as fast as the next bends allow, and never into the one in front
         let want = 25 * c.keen
+        want *= 1 - 0.35 * road.snow
         for (let d = 0; d <= 60; d += 12) want = Math.min(want, Math.sqrt(2.6 / Math.max(0.004, Math.abs(at(c.s + c.way * d).bend))) + d * 0.09)
         let gap = 200, their = 0
         for (const o of cars) if (o !== c && o.way === c.way) { const d = wrap(o.s - c.s) * c.way; if (d > 0 && d < gap) { gap = d - o.half - c.half; their = o.v } }
@@ -93,12 +94,26 @@ export async function buildTraffic() {
         c.data.brake += ((pull < -0.9 || c.hit ? 2.4 : 0) - c.data.brake) * Math.min(1, 12 * dt)
         c.slide *= Math.exp(-3 * dt); c.twist *= Math.exp(-3.5 * dt); c.shove = Math.max(-3.4, Math.min(3.4, c.shove + c.slide * dt)); c.yawed = Math.max(-0.7, Math.min(0.7, c.yawed + c.twist * dt))
         if (!c.hit) { c.shove *= Math.exp(-0.6 * dt); c.yawed *= Math.exp(-0.8 * dt) }
-        const p = at(c.s), off = Math.max(-HALF - 0.6, Math.min(HALF + 0.6, -LANE * c.way + c.shove)), l = Math.hypot(p.dx, p.dz), dx = (p.dx / l) * c.way, dz = (p.dz / l) * c.way
-        c.x = p.x + (p.dz / l) * off; c.z = p.z - (p.dx / l) * off; c.yaw = Math.atan2(dx, dz) + c.yawed
+        // someone comes at them fast: they steer towards their edge of the road, or a little to the middle when it wants past on that side
+        let aim = 0
+        if (me && !c.hit) {
+          const d = wrap(me.s - c.s) * c.way, close = (c.v - me.along * c.way) * Math.sign(d), left = close > 0 ? Math.max(0, Math.abs(d) - c.half - 2.3) / close : 99, mine = (me.off + me.across * Math.min(left, 1.2)) * -c.way
+          if (close > (d > 0 ? 17 : 7) && left < 1.7 + 0.9 * c.keen && Math.abs(mine - LANE) < 2.9) {
+            // they make up their mind once, or they would dither in front of it: out to the verge, or over the middle when there is no room there
+            const m = marks[Math.floor(c.s / STEP) % COUNT], edge = HALF - LANE - c.wide + ((c.way > 0 ? m.right : m.left) ? 0.35 : 0.75)
+            if (!c.mind) c.mind = mine > LANE + (d > 0 ? edge - 2.1 : 0.7) && !cars.some((o) => o.way !== c.way && Math.abs(wrap(o.s - c.s)) < 70) ? -1 : 1
+            aim = c.mind > 0 ? edge : Math.max(-3.4, Math.min(-0.7, mine - 2.35 - LANE)); c.last = aim
+            c.wary = 0.5
+          }
+        }
+        if ((c.wary -= dt) > 0) aim = c.last; else c.mind = 0
+        { const push = (aim - c.aside) * 9 - c.swerve * 5.2; c.swerve = Math.max(-3.2, Math.min(3.2, c.swerve + push * dt)); c.aside += c.swerve * dt }
+        const p = at(c.s), off = Math.max(-HALF - 0.6, Math.min(HALF + 0.6, -(LANE + c.aside) * c.way + c.shove)), l = Math.hypot(p.dx, p.dz), dx = (p.dx / l) * c.way, dz = (p.dz / l) * c.way
+        c.x = p.x + (p.dz / l) * off; c.z = p.z - (p.dx / l) * off; c.yaw = Math.atan2(dx, dz) + c.yawed - Math.atan2(c.swerve, Math.max(6, c.v)) * 1
         Z.set(Math.sin(c.yaw), p.rise * c.way, Math.cos(c.yaw)).normalize(); X.set(p.dz * c.way, p.bank * c.way, -p.dx * c.way).normalize(); Y.crossVectors(Z, X).normalize(); X.crossVectors(Y, Z)
         c.g.quaternion.setFromRotationMatrix(m4.makeBasis(X, Y, Z)); c.g.position.set(c.x, p.y + off * p.bank + 0.012, c.z)
-        const steer = Math.atan(p.bend * c.way * 2.75)
-        c.turn += (c.v * dt) / c.wheels[0].rad
+        const steer = Math.atan(p.bend * c.way * 2.75) - Math.max(-0.2, Math.min(0.2, (aim - c.aside) * 0.14 - c.swerve * 0.05))
+        c.turn += Math.min(0.42, (c.v * dt) / c.wheels[0].rad) // never so far in one picture that the spokes seem to turn backwards
         for (const w of c.wheels) { w.spin.rotation.x = c.turn; if (w.front) w.steer.rotation.y = steer }
         const d = Math.hypot(c.x - eye.x, c.z - eye.z), lod = d < P.cars[0] ? 0 : d < P.cars[1] ? 1 : 2
         // far away only the body is drawn, and only near cars throw a shadow
