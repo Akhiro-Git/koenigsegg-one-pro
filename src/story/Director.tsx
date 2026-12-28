@@ -52,7 +52,7 @@ export function Director({ calm, spec }: { calm: boolean; spec: Spec }) {
     cam.lookAt(...shot.t)
     cam.fov = shot.fov
     // leave room for the words: sideways on a wide screen, upwards on a tall one
-    const lift = (p > 8.7 && p < 10 ? 0.17 : p > 2 ? 0.13 : 0.02) + Math.max(0, p - 10.32) * 1.27 // on a phone the car leaves ahead of the form's words
+    const lift = p > 8.7 ? 0.17 : p > 2 ? 0.13 : 0.02
     cam.setViewOffset(size.width, size.height, tall ? 0 : -shot.sx * size.width, tall ? lift * size.height : 0, size.width, size.height)
 
     // nothing in the studio needs drawing while the film covers it
@@ -60,7 +60,7 @@ export function Director({ calm, spec }: { calm: boolean; spec: Spec }) {
     scene.visible = !roadFilm.covers
     setRoom(scene, s.dark, s.power, 1 - s.ghost * 0.5)
     document.documentElement.classList.toggle('dark', roadFilm.shown && s.road.open > 0.5 ? s.road.gone < 0.5 : s.dark > 0.45)
-    document.documentElement.classList.toggle('at-form', p > 10.35)
+    document.documentElement.classList.toggle('at-end', p > 10.7)
 
     // colours ease towards the visitor's choice, so a click never snaps
     const paint = paintAt(p)

@@ -12,7 +12,7 @@ const GROUPS = [
 ] as const
 export const describe = (s: Spec) => `${PAINTS[s.paint].label}, ${ACCENTS[s.accent].label} accents, ${WHEELS[s.wheel].label} wheels`
 
-export function Configure({ spec, setSpec, soundOn, onRequest }: { spec: Spec; setSpec: (s: Spec) => void; soundOn: boolean; onRequest: () => void }) {
+export function Configure({ spec, setSpec, soundOn, onDrive }: { spec: Spec; setSpec: (s: Spec) => void; soundOn: boolean; onDrive: () => void }) {
   const [view, setView] = useState<View | null>('side')
   const last = useRef<{ x: number; y: number } | null>(null)
   const look = (v: View) => {
@@ -74,7 +74,7 @@ export function Configure({ spec, setSpec, soundOn, onRequest }: { spec: Spec; s
           ))}
           <div className="ml-auto flex items-center gap-5 max-sm:w-full">
             {soundOn && <button type="button" onClick={() => sound.pulse()} className="tab max-lg:hidden">Launch pulse</button>}
-            <button type="button" className="btn max-sm:w-full" onClick={onRequest}>Request this car</button>
+            <button type="button" className="btn max-sm:w-full" onClick={onDrive}>Drive this car</button>
           </div>
         </div>
       </div>

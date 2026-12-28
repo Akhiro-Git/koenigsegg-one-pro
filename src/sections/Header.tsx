@@ -4,7 +4,7 @@ import { sound } from '../lib/sound'
 import { toggleTour, useTour } from '../story/autoplay'
 import { Signature } from './Signature'
 
-const LINKS = [['Design', 'philosophy'], ['Performance', 'engineering'], ['Configure', 'configure'], ['Request yours', 'commission']] as const
+const LINKS = [['Design', 'philosophy'], ['Performance', 'engineering'], ['Configure', 'configure'], ['Drive', 'farewell']] as const
 
 const moves = matchMedia(MOTION_OK).matches
 

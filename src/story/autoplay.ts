@@ -60,7 +60,7 @@ export function autoplay(lenis: Lenis) {
       if (to < now || (to === now && start < now)) return []
       return [{ y: place(to), t: seconds * (to > start ? Math.min(1, (to - now) / (to - start)) : 1) }]
     })
-    if (tour) rest.push({ y: spot('commission'), t: 4 / PACE })
+    if (tour) rest.push({ y: spot('farewell'), t: 4 / PACE })
     const start = scrollY, end = rest.at(-1)?.y ?? start, whole = rest.reduce((n, r) => n + r.t, 0)
     if (end - start < 1) return
     const at = (t: number) => {

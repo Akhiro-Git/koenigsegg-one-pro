@@ -3,7 +3,7 @@
  * fraction is how far through that scene the visitor has scrolled:
  * 0 silence, 1 awakening, 2 carbon, 3 craft, 4 heart, 5 wind, 6 launch, 7 road, 8 night, 9 yours, 10 farewell.
  */
-export const SCENES = ['silence', 'awakening', 'philosophy', 'craft', 'engineering', 'airflow', 'launch', 'road', 'night', 'configure', 'commission'] as const
+export const SCENES = ['silence', 'awakening', 'philosophy', 'craft', 'engineering', 'airflow', 'launch', 'road', 'night', 'configure', 'farewell'] as const
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
 const ease = (t: number) => t * t * (3 - 2 * t)
@@ -42,9 +42,8 @@ export const SHOTS: Shot[] = [
   S(7.10,  60,  3,  8.3, [0, 0.55, 0], 32, 0.9, 0),
   S(8.75,  82,  4, 12.4, [0, 0.62, 0], 20),
   S(9.60,  82,  4, 12.4, [0, 0.62, 0], 20),
-  S(10.10, 150,  7, 11.8, [0, 0.42, 0], 20, 1, -0.22),
-  S(10.35, 153,  7, 12.0, [0, 0.36, 0], 20, 1, -0.22),
-  S(11.00, 158,  7, 12.2, [0, -1.25, 0], 20, 1, -0.22),
+  S(10.20, 146,  7, 11.8, [0, 0.48, 0], 20, 1, 0.17),
+  S(11.00, 156,  7, 11.8, [0, 0.48, 0], 20, 1, 0.17),
 ]
 
 export function shotAt(p: number) {

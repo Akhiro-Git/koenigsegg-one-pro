@@ -2,9 +2,9 @@
 
 **[Open the site](https://akhiro-git.github.io/koenigsegg-one-pro/)**
 
-A website that tells a car's story as you scroll. The lights come up, the paint pours over bare carbon, the body turns to glass around a twin-turbo V8, smoke runs over it in a wind tunnel, it launches to top speed, and then it leaves the studio for a coastal road that turns from day to night. At the end you choose the colours and send a pretend request.
+A website that tells a car's story as you scroll. The lights come up, the paint pours over bare carbon, the body turns to glass around a twin-turbo V8, smoke runs over it in a wind tunnel, it launches to top speed, and then it leaves the studio for a coastal road that turns from day to night. At the end you choose the colours and take the car for a drive.
 
-By Studio Akhiro. A personal portfolio project, **not connected to Koenigsegg**. Nothing is for sale, and the form sends and stores nothing.
+By Studio Akhiro. A personal portfolio project, **not connected to Koenigsegg**. Nothing is for sale.
 
 Built with React, TypeScript, Tailwind, Three.js (React Three Fiber), GSAP and Lenis. The road scenes are pre-rendered in Blender.
 
@@ -23,10 +23,10 @@ You need [Node.js](https://nodejs.org) 22 or newer. On Windows, double-click `st
 | Folder | What it does |
 | --- | --- |
 | `src/story` | The scroll timeline that drives the car: camera, lights, engine, wind, lamps and the road film |
-| `src/sections` | The words over each scene, the configurator and the form |
+| `src/sections` | The words over each scene, the configurator and the last scene |
 | `src/scene` | Studio lighting, floor and camera |
 | `src/car` | The car, with live paint, accent and wheel colours |
-| `public/hyper.html`, `public/real`, `public/hyper` | The driving game that **Request this car** opens: a lake, a mountain pass and real light. It is already built, and needs a computer with a graphics card and a recent Chrome or Edge |
+| `public/hyper.html`, `public/real`, `public/hyper` | The driving game that **Drive this car** opens: a lake, a mountain pass and real light. It is already built, and needs a computer with a graphics card and a recent Chrome or Edge |
 | `src/drive` | The game from before, an open island. Phones and older browsers still get this one |
 | `src/sim`, `sim.html` | A city and coast driving simulator, on its own page, with [its credits](public/sim/CREDITS.md) |
 | `src/lib` | Sound and smooth scrolling |

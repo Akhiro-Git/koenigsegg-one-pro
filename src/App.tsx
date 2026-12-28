@@ -2,8 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { backFromGame, keepSound, openGame, savedSound, savedSpec } from './drive/door'
 import { MOTION_OK, useSmoothScroll } from './lib/motion'
 import { sound } from './lib/sound'
-import { Commission } from './sections/Commission'
 import { Configure } from './sections/Configure'
+import { Farewell } from './sections/Farewell'
 import { Header } from './sections/Header'
 import { Scenes } from './sections/Scenes'
 import { autoplay } from './story/autoplay'
@@ -92,8 +92,8 @@ export default function App() {
       <Header on={soundOn} setOn={setSoundOn} ready={loading === null} />
       <main className="relative">
         <Scenes loading={loading} />
-        <Configure spec={spec} setSpec={setSpec} soundOn={soundOn} onRequest={() => openGame(spec)} />
-        <Commission spec={spec} />
+        <Configure spec={spec} setSpec={setSpec} soundOn={soundOn} onDrive={() => openGame(spec)} />
+        <Farewell spec={spec} onDrive={() => openGame(spec)} />
       </main>
     </>
   )

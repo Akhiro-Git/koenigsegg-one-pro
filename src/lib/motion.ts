@@ -33,9 +33,9 @@ const INSIDE: Record<string, number> = { philosophy: 0.2, engineering: 0.45, con
 export function spot(id: string) {
   const el = document.getElementById(id)
   if (!el) return scrollY
-  const form = id === 'commission' && el.querySelector('form, [role=status]')?.getBoundingClientRect()
-  // the request form: all of it if it fits, otherwise from its top, just below the header
-  return form ? scrollY + Math.min(form.bottom + 48 - innerHeight, form.top - 96) : el.offsetTop + el.offsetHeight * (INSIDE[id] ?? 0)
+  // the last scene: all of it, just before the footer comes in
+  if (id === 'farewell') return scrollY + el.querySelector('footer')!.getBoundingClientRect().top - innerHeight
+  return el.offsetTop + el.offsetHeight * (INSIDE[id] ?? 0)
 }
 export function goTo(id: string) {
   const y = spot(id)
