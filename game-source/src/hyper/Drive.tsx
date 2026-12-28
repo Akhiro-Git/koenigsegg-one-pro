@@ -18,6 +18,7 @@ import { P } from './phone'
 import { rolling } from './roll'
 import { buildStage } from './stage'
 import { after, HOUR, SKY, type Air } from './weather'
+import { nearestRoad } from './rescue'
 import { COUNT, ground, guide, marks, onRoad, START, wallAt } from './world'
 
 type Stage = Awaited<ReturnType<typeof buildStage>>
@@ -32,7 +33,7 @@ const place = ((): Place | null => { try { const v = sessionStorage.getItem(PLAC
 /** A phone that runs out of memory closes the page without a word. The note that loading had begun is then still there the next time. */
 const NOTE = 'phone-loading', note = (on: boolean) => { if (PHONE) try { if (on) sessionStorage.setItem(NOTE, '1'); else sessionStorage.removeItem(NOTE) } catch { /* then nothing is noticed */ } }
 const gaveUp = () => { try { return PHONE && sessionStorage.getItem(NOTE) === '1' } catch { return false } }
-const KEYS = [['Drive', 'W or ↑'], ['Steer', 'A D or ← →'], ['Brake and reverse', 'S or ↓'], ['Handbrake', 'Space'], ['Driver’s seat', 'C'], ['Look around', 'Drag the mouse'], ['Weather', 'T'], ['Time of day', 'N'], ['Graphics', 'L'], ['Frames a second', 'F'], ['Back to the start', 'R']]
+const KEYS = [['Drive', 'W or ↑'], ['Steer', 'A D or ← →'], ['Brake and reverse', 'S or ↓'], ['Handbrake', 'Space'], ['Driver’s seat', 'C'], ['Look around', 'Drag the mouse'], ['Weather', 'T'], ['Time of day', 'N'], ['Graphics', 'L'], ['Frames a second', 'F'], ['Back to the road', 'R']]
 const PARKED: Input = { gas: 0, brake: 0, steer: 0, hand: false }, ease = (k: number, dt: number) => 1 - Math.exp(-k * dt)
 const HALF_W = 1.0, HALF_L = 2.2, REV = LIMIT / (60 / (2 * Math.PI)), EYE = new THREE.Vector3(0.345, 0.905, -0.12)
 const link = 'min-h-11 cursor-pointer underline-offset-4 hover:underline'
@@ -127,7 +128,7 @@ export function Drive() {
       let warm = 0
       await s.warm(() => frame(1 / 60, (warm += 1 / 60)))
       if (stop) return
-      note(false); g.back(); if (place) g.put(makeCar(place.x, place.z, place.yaw, ground)); last = from = performance.now()
+      note(false); if (place) g.put(makeCar(place.x, place.z, place.yaw, ground)); else g.cut = true; last = from = performance.now()
       Object.assign(window, { stage: s, game: g, frame })
       canvas.style.opacity = '1'
       if (!HOLD) s.renderer.setAnimationLoop(() => {
@@ -196,7 +197,7 @@ export function Drive() {
           { what: 'Graphics', now: LEVELS[level].label, do: () => change.current() },
           { what: 'Sound', now: heard ? 'On' : 'Off', do: () => setHeard(!heard) },
           { what: 'Frames a second', now: meter ? 'Shown' : 'Hidden', do: () => setMeter(!meter) },
-          { what: 'Back to the start', do: () => reset.current(), shut: true },
+          { what: 'Back to the road', do: () => reset.current(), shut: true },
         ]} />}
         {going && !PHONE && <div className="flex gap-6">
           <button type="button" className={link} onClick={(e) => { setSeat(seat === 'chase' ? 'driver' : 'chase'); e.currentTarget.blur() }}>{seat === 'chase' ? 'Driver’s seat' : 'Outside view'}</button>
@@ -234,11 +235,17 @@ export function Drive() {
 function play(s: Stage, say: (line: string) => void) {
   const spot = q.get('spot')?.split(',').map(Number), setup = savedSetup()
   const fresh = () => (spot ? makeCar(spot[0], spot[1], spot[2] ?? 0, ground) : makeCar(START.x - START.dz * 1.9, START.z + START.dx * 1.9, START.yaw, ground))
+  /** Lays a car down along the slope, so that it doesn't drop onto its wheels. */
+  const level = (c: CarState) => {
+    const sn = Math.sin(c.yaw), cs = Math.cos(c.yaw), h = (x: number, z: number) => ground.height(c.p[0] + x * cs + z * sn, c.p[2] + z * cs - x * sn), pitch = -Math.atan2(h(0, 1.4) - h(0, -1.4), 2.8), roll = Math.atan2(h(0.9, 0) - h(-0.9, 0), 1.8)
+    c.q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, c.yaw, roll, 'YXZ')).toArray() as CarState['q']
+    return c
+  }
   const cells = new globalThis.Map<number, { x: number; z: number; r: number }[]>(), key = (x: number, z: number) => Math.floor(x / 12 + 500) * 2000 + Math.floor(z / 12 + 500)
   const rocks = new globalThis.Map<number, { x: number; z: number; r: number }[]>(), into = (to: typeof cells, t: { x: number; z: number; r: number }) => { const k = key(t.x, t.z), l = to.get(k); if (l) l.push(t); else to.set(k, [t]) }
   for (const t of s.trees) if (t.size > 0.3) into(cells, { x: t.x, z: t.z, r: t.r * t.size })
   for (const t of [...s.roadside.solid, ...s.places.solid]) into(rocks, t)
-  const g = { c: fresh() as CarState, aim: START.yaw, far: 0, climb: 0, hurt: 0, tail: 0.45, flap: 0, gas: 0, gear: 1, crackle: 0, calm: 9, cut: true, light: ignite, back() { g.c = fresh(); g.cut = true; s.roadside.mend() }, put(c: CarState) { g.c = c; g.cut = true }, step }
+  const g = { c: fresh() as CarState, aim: START.yaw, far: 0, climb: 0, hurt: 0, tail: 0.45, flap: 0, gas: 0, gear: 1, crackle: 0, calm: 9, cut: true, /** After a reset the handbrake holds the car, also on a slope, until somebody drives. */ parked: false, light: ignite, back() { const { p, yaw } = g.c, to = nearestRoad(p[0], p[1], p[2], yaw, s.traffic.cars); g.put(level(makeCar(to.x, to.z, to.yaw, ground))); g.parked = true; s.roadside.mend() }, put(c: CarState) { g.c = c; g.cut = true; g.parked = false; g.hurt = 0 }, step }
   const off = new THREE.Vector3(), cam = s.camera, canopy = (x: number, z: number) => {
     let all = 0
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of cells.get(key(x + i * 12, z + j * 12)) ?? []) all += Math.max(0, 1 - Math.hypot(p.x - x, p.z - z) / 10.5)
@@ -246,6 +253,8 @@ function play(s: Stage, say: (line: string) => void) {
   }, wheels = rolling(s.loose, canopy)
   function step(input: Input, dt: number, seat: 'chase' | 'driver', sound: ReturnType<typeof driveSound> | null) {
     const m = g.c
+    if (input.gas > 0.02 || input.brake > 0.02) g.parked = false
+    if (g.parked) input = { ...input, hand: true }
     driveCar(m, input.exact ? input : { ...input, guide: guide(m.p[0], m.p[2], m.yaw, m.speed, input.steer) }, setup, ground, dt)
     const line = s.edge.hold(m, input.gas > 0.4, dt)
     if (line) say(line)
