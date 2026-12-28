@@ -277,7 +277,7 @@ function play(s: Stage, say: (line: string) => void) {
     const body = s.car.group
     body.quaternion.set(...m.q)
     body.position.set(0, -CENTRE.y, -CENTRE.z).applyQuaternion(body.quaternion).add(off.fromArray(m.p))
-    s.car.move(m, g.chain)
+    s.car.move(m, g.chain, dt)
     inside.update(s.renderer, s.probe.scene, body, m, setup, seat === 'driver')
     s.post.exposure.value += (s.expose() * (seat === 'driver' ? 1.25 : 1) - s.post.exposure.value) * ease(4, dt)
     const pace = Math.abs(m.speed), fast = Math.min(1, pace / TOP), slowing = m.brake > 0.05 || input.hand

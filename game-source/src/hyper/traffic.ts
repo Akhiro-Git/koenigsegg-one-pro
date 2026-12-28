@@ -113,7 +113,7 @@ export async function buildTraffic() {
         Z.set(Math.sin(c.yaw), p.rise * c.way, Math.cos(c.yaw)).normalize(); X.set(p.dz * c.way, p.bank * c.way, -p.dx * c.way).normalize(); Y.crossVectors(Z, X).normalize(); X.crossVectors(Y, Z)
         c.g.quaternion.setFromRotationMatrix(m4.makeBasis(X, Y, Z)); c.g.position.set(c.x, p.y + off * p.bank + 0.012, c.z)
         const steer = Math.atan(p.bend * c.way * 2.75) - Math.max(-0.2, Math.min(0.2, (aim - c.aside) * 0.14 - c.swerve * 0.05))
-        c.turn += Math.min(0.42, (c.v * dt) / c.wheels[0].rad) // never so far in one picture that the spokes seem to turn backwards
+        c.turn += Math.min(0.26, (c.v * dt) / c.wheels[0].rad) // never so far in one picture that the spokes seem to turn backwards
         for (const w of c.wheels) { w.spin.rotation.x = c.turn; if (w.front) w.steer.rotation.y = steer }
         const d = Math.hypot(c.x - eye.x, c.z - eye.z), lod = d < P.cars[0] ? 0 : d < P.cars[1] ? 1 : 2
         // far away only the body is drawn, and only near cars throw a shadow

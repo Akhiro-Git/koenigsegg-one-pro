@@ -39,10 +39,11 @@ export async function buildCar() {
   const floorY = new THREE.Box3().setFromObject(src.find((o) => (o.material as THREE.Material).name === 'Tyre')!).min.y, k = LENGTH / size.z
   const place = new THREE.Matrix4().makeScale(k, k, k).multiply(new THREE.Matrix4().makeTranslation(-mid.x, -floorY, -mid.z))
   const car = new THREE.Group()
-  let spun: THREE.Mesh | undefined, net: THREE.Mesh | undefined, shots = 0
+  let spun: THREE.Mesh | undefined, net: THREE.Mesh | undefined, shots = 0, pace = 1 / 60
   // which of the four wheels a point belongs to: front left, front right, rear left, rear right
   const P = positionGeometry, which = select(P.z.greaterThan(0), select(P.x.greaterThan(0), vec4(1, 0, 0, 0), vec4(0, 1, 0, 0)), select(P.x.greaterThan(0), vec4(0, 0, 1, 0), vec4(0, 0, 0, 1)))
   const front = P.z.greaterThan(0), ax = select(front, u.axles.xy, u.axles.zw)
+  // forwards is a positive turn: the top of the wheel moves the way the car goes
   const roll = (v: N, a: N) => { const c = cos(a), s = sin(a); return vec3(v.x, v.y.mul(c).sub(v.z.mul(s)), v.z.mul(c).add(v.y.mul(s))) }
   const swing = (v: N, a: N) => { const c = cos(a), s = sin(a); return vec3(v.x.mul(c).add(v.z.mul(s)), v.y, v.z.mul(c).sub(v.x.mul(s))) }
   for (const o of src) {
@@ -85,10 +86,10 @@ export async function buildCar() {
     }
     if (wheel) {
       const pivot = vec3(select(P.x.greaterThan(0), 0.9, -0.9), 0, u.axles.x), axis = vec3(0, ax.y, ax.x)
-      const pose = (spin: N, turn: N, travel: N) => { const steer = select(front, dot(which.xy, turn), 0.0), a = rolls ? roll(P.sub(axis), dot(which, spin).negate()).add(axis) : P; return select(front, swing(a.sub(pivot), steer).add(pivot), a).add(vec3(0, dot(which, travel), 0)) }
+      const pose = (spin: N, turn: N, travel: N) => { const steer = select(front, dot(which.xy, turn), 0.0), a = rolls ? roll(P.sub(axis), dot(which, spin)).add(axis) : P; return select(front, swing(a.sub(pivot), steer).add(pivot), a).add(vec3(0, dot(which, travel), 0)) }
       // where each point was in the last picture, or the wheels would smear
       m.positionNode = Fn(() => { positionPrevious.assign(pose(part === 'Rims' ? u.spin0 : u.spin, u.turn0, u.travel0)); return pose(u.spin, u.turn, u.travel) })()
-      const steer = select(front, dot(which.xy, u.turn), 0.0), n1 = rolls ? roll(normalGeometry, dot(which, u.spin).negate()) : normalGeometry
+      const steer = select(front, dot(which.xy, u.turn), 0.0), n1 = rolls ? roll(normalGeometry, dot(which, u.spin)) : normalGeometry
       m.normalNode = transformNormalToView(varying(select(front, swing(n1, steer), n1))).normalize()
       if (part === 'Rims') {
         const [fz, fy, rz, ry] = u.axles.value.toArray(), q = g.getAttribute('position'), far = [0, 0]
@@ -109,7 +110,7 @@ export async function buildCar() {
       if (part === 'Tyre') {
         const s = new THREE.MeshPhysicalNodeMaterial({ color: '#b9bcc0', metalness: 1, roughness: 0.34 })
         s.name = 'Chains'; s.positionNode = m.positionNode; s.normalNode = m.normalNode
-        const hide = attribute('aOut', 'vec3').mul(u.chain.oneMinus().mul(-0.022)), low = (spin: N, turn: N, travel: N) => { const steer = select(front, dot(which.xy, turn), 0.0), a = roll(P.add(hide).sub(axis), dot(which, spin).negate()).add(axis); return select(front, swing(a.sub(pivot), steer).add(pivot), a).add(vec3(0, dot(which, travel), 0)) }
+        const hide = attribute('aOut', 'vec3').mul(u.chain.oneMinus().mul(-0.022)), low = (spin: N, turn: N, travel: N) => { const steer = select(front, dot(which.xy, turn), 0.0), a = roll(P.add(hide).sub(axis), dot(which, spin)).add(axis); return select(front, swing(a.sub(pivot), steer).add(pivot), a).add(vec3(0, dot(which, travel), 0)) }
         s.positionNode = Fn(() => { positionPrevious.assign(low(u.spin, u.turn0, u.travel0)); return low(u.spin, u.turn, u.travel) })()
         // turning fast, the net is only a shimmer over the rubber
         s.maskNode = grain.greaterThanEqual(varying(dot(which, u.whirl)).mul(0.6)); s.envNode = around(0.7); s.mrtNode = polished
@@ -151,13 +152,15 @@ export async function buildCar() {
     group: car, light: u, wing: (k: number) => tiltWing(wing, k),
     dress(s: Spec) { u.paint.value.set(PAINTS[s.paint].color); u.accent.value.set(ACCENTS[s.accent].color); u.wheel.value.set(WHEELS[s.wheel].color) },
     /** `chain`: how far the snow chains are out, from 0 to 1. */
-    move({ wheels: w }: CarState, chain = 0) {
+    move({ wheels: w }: CarState, chain = 0, dt = 1 / 60) {
+      // the rim has to be a blur before its five spokes turn so far in one picture that they seem to run backwards
+      pace += (Math.min(0.05, Math.max(0.004, dt)) - pace) * 0.05; const full = Math.min(46, 0.5 / pace)
       u.chain.value = chain; if (net) net.visible = chain > 0
       u.spin0.value.copy(u.spin.value); u.travel0.value.copy(u.travel.value); u.turn0.value.copy(u.turn.value)
       const four = (to: { value: THREE.Vector4 }, f: (i: number) => number) => to.value.set(f(0), f(1), f(2), f(3))
       four(u.spin, (i) => w[i].angle); four(u.travel, (i) => w[i].travel); u.turn.value.set(w[0].steer, w[1].steer)
       four(u.hot, (i) => Math.max(0, (w[i].disc - 420) / 300) ** 1.6 * 2.5)
-      four(u.whirl, (i) => THREE.MathUtils.smoothstep(Math.abs(w[i].spin), 20, 46))
+      four(u.whirl, (i) => THREE.MathUtils.smoothstep(Math.abs(w[i].spin), full * 0.43, full))
       u.grain.value = (shots = (shots + 1) % 16) * 5.588238
       if (spun) spun.visible = Math.max(...u.whirl.value.toArray()) > 0
     },
