@@ -61,7 +61,7 @@ export function Music({ shown, close, show }: { shown: boolean; close: () => voi
   const playing = !m.el.paused, button = 'min-h-11 cursor-pointer rounded-md px-4 text-[15px] font-medium shadow-[inset_0_0_0_1.5px_rgb(17_18_20/0.22)] hover:shadow-[inset_0_0_0_1.5px_rgb(17_18_20/0.7)]'
   return <>
     {/* YouTube asks for its player to stay in sight, at least 200 dots high, with nothing on top of it */}
-    {tube && <div className={`absolute z-30 ${PHONE ? 'top-[calc(9.5rem+env(safe-area-inset-top))] left-[max(1rem,env(safe-area-inset-left))] w-[200px] landscape:top-[calc(4rem+env(safe-area-inset-top))] landscape:left-48' : 'bottom-8 left-8 w-[320px]'}`}>
+    {tube && <div className={`absolute z-30 ${PHONE ? 'top-[calc(9.5rem+env(safe-area-inset-top))] left-[max(1rem,env(safe-area-inset-left))] w-[200px] landscape:top-[calc(4rem+env(safe-area-inset-top))] landscape:left-52' : 'bottom-8 left-8 w-[320px]'}`}>
       <div className="flex justify-end bg-ink text-[13px] text-white"><button type="button" onClick={() => setTube(null)} className="min-h-9 cursor-pointer px-3 font-medium underline-offset-4 hover:underline">Close player</button></div>
       <iframe title="YouTube player" src={`https://www.youtube.com/embed/${tube}${tube.endsWith('?') ? '' : '&'}autoplay=1&playsinline=1&rel=0`} allow="autoplay; encrypted-media" referrerPolicy="strict-origin-when-cross-origin" className="block h-[200px] w-full border-0 bg-black" />
     </div>}

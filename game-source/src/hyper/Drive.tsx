@@ -98,12 +98,14 @@ function Loading({ what, done }: { what: string; done: number }) {
 
 export function Drive() {
   const box = useRef<HTMLDivElement>(null), [load, setLoad] = useState({ what: 'Loading', done: 0.02 }), [ready, setReady] = useState(false), [failed, setFailed] = useState(''), [crashed, setCrashed] = useState(gaveUp), [going, setGoing] = useState(false), [quip, setQuip] = useState({ text: '', n: 0 }), [heard, setHeard] = useState(savedSound), [meter, setMeter] = useState(q.has('fps')), [level, setLevel] = useState<Level>(LEVEL), [air, setAir] = useState<Air>(() => { if (place) return place.air; const s = q.get('sky'), h = q.get('hour'); return { sky: s && Object.hasOwn(SKY, s) ? (s as Air['sky']) : 'clear', hour: h && Object.hasOwn(HOUR, h) ? (h as Air['hour']) : 'day' } }), [seat, setSeat] = useState<'chase' | 'driver'>(place?.seat ?? (q.get('seat') === 'driver' ? 'driver' : 'chase'))
-  const stage = useRef<Stage>(null), live = useRef({ going, seat, level, air, photo: false, garage: false, horn: 'sport' as Horn }), speed = useRef<HTMLSpanElement>(null), gear = useRef<HTMLSpanElement>(null), revs = useRef<HTMLDivElement>(null), fps = useRef<HTMLSpanElement>(null), dot = useRef<SVGCircleElement>(null)
+  const stage = useRef<Stage>(null), live = useRef({ going, seat, level, air, photo: false, garage: false, music: false, horn: 'sport' as Horn }), speed = useRef<HTMLSpanElement>(null), gear = useRef<HTMLSpanElement>(null), revs = useRef<HTMLDivElement>(null), fps = useRef<HTMLSpanElement>(null), dot = useRef<SVGCircleElement>(null)
   const ctx = useRef<AudioContext>(null), sound = useRef<ReturnType<typeof driveSound>>(null), reset = useRef(() => {}), chosenLevel = useRef(BY_HAND), later = useRef(0), kept = useRef<Level>(LEVEL)
   const [look, setLook] = useState<Look>(() => savedLook(chosen())), [tyre, setTyre] = useState(() => savedSetup().tyre), [garage, setGarage] = useState(false), [photo, setPhoto] = useState(false), [music, setMusic] = useState(false)
   const horn = useRef<ReturnType<typeof makeHorn>>(null), honking = useRef(false), game = useRef<ReturnType<typeof play>>(null), grab = useRef<(() => void) | null>(null)
-  live.current = { going, seat, level, air, photo, garage, horn: look.horn }
+  live.current = { going, seat, level, air, photo, garage, music, horn: look.horn }
 
+  /** Whether something is open that is used with the pointer. */
+  const panel = () => live.current.music || live.current.garage || live.current.photo
   useEffect(() => {
     if (crashed) return
     note(true)
@@ -121,7 +123,7 @@ export function Drive() {
       stage.current = s; s.car.dress(savedLook(chosen()))
       const fit = () => s.size(innerWidth, innerHeight, Math.min(devicePixelRatio, P.dots))
       fit(); addEventListener('resize', fit)
-      const g = play(s, (text) => setQuip((q) => ({ text, n: q.n + 1 })), setGarage), keys = watchKeys(() => { if (!live.current.photo) g.back() }, () => setAir((a) => ({ ...a, hour: after(HOUR, a.hour) })), () => setAir((a) => ({ ...a, sky: after(SKY, a.sky) })), () => { if (!musicKey('toggle')) setMusic((v) => !v) }), pad = watchPads((w) => { if (w === 'back') g.back(); if (w === 'horn') { ears.horn = 0.5; if (ctx.current?.state === 'running') horn.current?.toot(live.current.horn) } if (w === 'radio') musicKey('toggle'); if (w === 'seat') setSeat((v) => (v === 'chase' ? 'driver' : 'chase')) }), unwatch = watchView(el, () => !PHONE && live.current.going && !live.current.garage && !live.current.photo)
+      const g = play(s, (text) => setQuip((q) => ({ text, n: q.n + 1 })), setGarage), keys = watchKeys(() => { if (!live.current.photo) g.back() }, () => setAir((a) => ({ ...a, hour: after(HOUR, a.hour) })), () => setAir((a) => ({ ...a, sky: after(SKY, a.sky) })), () => { if (live.current.going && !live.current.photo && !musicKey('toggle')) setMusic((v) => !v) }), pad = watchPads((w) => { if (w === 'back') g.back(); if (w === 'horn') { ears.horn = 0.5; if (ctx.current?.state === 'running') horn.current?.toot(live.current.horn) } if (w === 'radio') musicKey('toggle'); if (w === 'seat') setSeat((v) => (v === 'chase' ? 'driver' : 'chase')) }), unwatch = watchView(el, () => !PHONE && live.current.going && !panel())
       reset.current = g.back; game.current = g; let clock = 0, lag = 0
       off = () => { removeEventListener('resize', fit); keys.stop(); pad.stop(); unwatch(); cancelAnimationFrame(raf); s.renderer.setAnimationLoop(null); s.renderer.dispose() }
       let last = performance.now(), n = 0, from = last, worst = 0, slow = 0, thrift = false, settled = false, best = 0, tried: { pace: number; sum: number; n: number; undo: () => void } | null = null
@@ -207,21 +209,32 @@ export function Drive() {
   const honk = useRef((_on: boolean) => {})
   honk.current = (on) => { if (on === honking.current || (on && !going)) return; honking.current = on; if (!on) horn.current?.end(); else if (ctx.current?.state === 'running') horn.current?.begin(look.horn) }
   const picture = useRef(() => {})
-  picture.current = () => { const s = stage.current; if (!s || !going || photo) return; honk.current(false); if (document.pointerLockElement) document.exitPointerLock(); openShot(s.camera, s.car.group); setMusic(false); setPhoto(true) }
-  const back = () => { setPhoto(false); if (!PHONE && !garage) grabView(box.current!) }
+  picture.current = () => { const s = stage.current; if (!s || !going || photo) return; honk.current(false); openShot(s.camera, s.car.group); setMusic(false); setPhoto(true) }
+  const back = () => setPhoto(false)
   const lookNow = useRef(look), paint = (part: Partial<Look>) => { const l = (lookNow.current = { ...lookNow.current, ...part }); setLook(l); keepLook(l, chosen()); stage.current?.car.dress(l) }
   const fit = (t: typeof tyre) => { setTyre(t); if (game.current) { game.current.setup.tyre = t; keepSetup(game.current.setup) } }
   // the workshop needs the pointer, and the camera goes round the car there
   const inShop = useRef(false)
   useEffect(() => {
-    if (garage) { inShop.current = true; setMusic(false); if (document.pointerLockElement) document.exitPointerLock(); Object.assign(view, { az: 0, el: 0, zoom: 1, idle: 0 }) }
-    else if (inShop.current) { inShop.current = false; Object.assign(view, { az: 0, el: 0, zoom: 1 }); if (!PHONE && !live.current.photo) grabView(box.current!) }
+    if (garage) { inShop.current = true; setMusic(false); Object.assign(view, { az: 0, el: 0, zoom: 1, idle: 0 }) }
+    else if (inShop.current) { inShop.current = false; Object.assign(view, { az: 0, el: 0, zoom: 1 }) }
     stage.current?.cut()
   }, [garage])
   // a line that was read before should not come back with the other displays
   useEffect(() => { if (garage || photo) setQuip((q) => ({ ...q, text: '' })) }, [garage, photo])
   const canvas = useCallback(() => box.current?.querySelector('canvas') ?? null, []), sharp = useCallback((then: () => void) => { grab.current = then }, []), showMusic = useCallback(() => setMusic(true), [])
-  const songs = () => { if (document.pointerLockElement) document.exitPointerLock(); setMusic((v) => !v) }
+  const songs = () => setMusic((v) => !v)
+  // a panel needs the pointer, however it was opened. Once the last one is closed the mouse turns the view again
+  const pointed = useRef(false)
+  useEffect(() => {
+    const open = music || garage || photo, free = () => { if (open && document.pointerLockElement) document.exitPointerLock() }
+    free()
+    if (!open && pointed.current && going && !PHONE) grabView(box.current!)
+    pointed.current = open
+    // the browser may only just be handing the pointer over
+    document.addEventListener('pointerlockchange', free)
+    return () => document.removeEventListener('pointerlockchange', free)
+  }, [music, garage, photo, going])
   const start = () => { ctx.current ??= new AudioContext(); sound.current ??= driveSound(ctx.current, '../hyper/start'); sound.current.volume(heard ? 1 : 0); sound.current.start(); horn.current ??= makeHorn(ctx.current); (window as unknown as { game?: { light(): void } }).game?.light(); setGoing(true); if (!PHONE) grabView(box.current!); if (PHONE) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}) }
 
   return (
@@ -251,7 +264,7 @@ export function Drive() {
         </div>}
       </div>}
       {meter && !photo && <span ref={fps} className={`pointer-events-none absolute rounded bg-ink/70 px-3 py-2 text-white tabular-nums ${PHONE ? 'inset-x-0 top-[calc(4.4rem+env(safe-area-inset-top))] mx-auto w-fit max-w-[16rem] text-center text-xs' : 'top-20 left-8 text-sm'}`} />}
-      {going && <Music shown={music && !photo} close={() => { setMusic(false); if (!PHONE && !garage && !photo) grabView(box.current!) }} show={showMusic} />}
+      {going && <Music shown={music && !photo} close={() => setMusic(false)} show={showMusic} />}
       {going && garage && !photo && <Garage look={look} set={paint} tyre={tyre} fit={fit} toot={(h) => { if (ctx.current?.state === 'running') horn.current?.toot(h) }} leave={() => game.current?.leave()} />}
       {going && photo && <Photo canvas={canvas} sharp={sharp} leave={back} />}
       {going && !photo && !garage && <>
