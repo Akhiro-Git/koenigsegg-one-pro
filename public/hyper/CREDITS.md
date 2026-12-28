@@ -1,4 +1,4 @@
-# Credits for the lake and mountain driving game
+# Credits for the car simulator
 
 ## Other cars on the road
 
