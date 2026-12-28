@@ -1,4 +1,4 @@
-"""Cycles renders of the McQueen. Usage:
+"""Cycles renders of the One Pro. Usage:
 python car.py <src.glb> <textures dir> <out.png> <shot> [width] [samples] [paint] [accent] [wheel]"""
 import math, sys
 import bpy

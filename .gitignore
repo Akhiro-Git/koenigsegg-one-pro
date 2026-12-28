@@ -16,3 +16,19 @@ public/hyper-lake.html
 public/real/hyper-lake.*
 # checksums from an earlier transfer, out of date
 SHA256SUMS
+# leftovers of the first version of the page, no longer used
+src/drive/Ground.tsx
+src/drive/walls.ts
+src/sim/street.ts
+src/sections/Craft.tsx
+src/sections/Engineering.tsx
+src/sections/Hero.tsx
+src/sections/Philosophy.tsx
+public/img/blades.jpg
+public/img/crimson.jpg
+public/img/hero-tall.jpg
+public/img/hero.jpg
+public/img/luggage.jpg
+public/img/stitch.jpg
+public/img/switches.jpg
+public/img/weave.jpg
