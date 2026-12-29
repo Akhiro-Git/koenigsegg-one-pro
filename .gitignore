@@ -13,6 +13,7 @@ __pycache__
 !public/hyper/terrace.glb
 !public/hyper/engine.glb
 !public/hyper/cabin.glb
+!public/hyper/trim.glb
 !public/hyper/phone/*.glb
 !public/sim/street.glb
 # a test copy of the driving game

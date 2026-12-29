@@ -349,7 +349,7 @@ function play(s: Stage, say: (line: string) => void, shop: (open: boolean) => vo
         clearTimeout(wait); fetching = false; if (d.want || Math.abs(g.c.speed) >= 0.5) return
         d.want = true; d.was = [view.az, view.el]
         // whoever sits in the car stays there
-        if (!g.sits && !g.held) { d.a = (Math.sin(view.az) > 0.3 ? -1 : 1) * 1.98; d.e = 0.24; d.zoom = 1; Object.assign(view, { az: 0, el: 0, zoom: 1 }) }
+        if (!g.sits && !g.held) { d.a = (Math.sin(view.az) > 0.3 ? -1 : 1) * 2.02; d.e = 0.5; d.zoom = 0.84; Object.assign(view, { az: 0, el: 0, zoom: 0.84 }) }
         if (!PHONE && !shown) { shown = true; say('Press G again to close them') }
       })
     }, /** In the driver's seat. */ sits: false,

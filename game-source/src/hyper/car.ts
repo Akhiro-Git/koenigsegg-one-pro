@@ -10,9 +10,9 @@ import { light, T, type N } from './kit'
 import { P as KIND } from './phone'
 import { around, polished } from './probe'
 import { chains } from './chains'
-import { daylight, DOORED, doors, hinged, lift, mark } from './doors'
+import { beside, daylight, DOORED, doors, hinged, lift, mark } from './doors'
 import { makeBay } from './bay'
-import { makeTrim } from './trim'
+import { makeTrim, type Spot } from './trim'
 import { join } from './merge'
 import { BODY, FINISH, METAL, STRIPES, TRIM, type Look } from './look'
 import { madeRims, type Rim } from './rims'
@@ -49,7 +49,7 @@ export async function buildCar() {
   const radius = [0.33, 0.35]
   let refit = (_: Rim) => {}, fitted: Rim = 'original'
   /** Where a point of each part is and which way it faces. Every such pair is one of the few things a point can hand on. */
-  const spots: Record<string, { at: N; face: N }> = {}
+  const spots: Record<string, Spot> = {}
   let spun: THREE.Mesh | undefined, net: THREE.Mesh | undefined, shots = 0, pace = 1 / 60
   // which of the four wheels a point belongs to: front left, front right, rear left, rear right
   const P = positionGeometry, which = select(P.z.greaterThan(0), select(P.x.greaterThan(0), vec4(1, 0, 0, 0), vec4(0, 1, 0, 0)), select(P.x.greaterThan(0), vec4(0, 0, 1, 0), vec4(0, 0, 0, 1)))
@@ -70,7 +70,6 @@ export async function buildCar() {
     if (old.map) old.map.anisotropy = KIND.slant
     const doored = DOORED.includes(part); if (doored) mark(g, part)
     const at = varying(P), face = varying(normalGeometry), open = varying(g.getAttribute('_shade') ? attribute('_shade', 'float') : float(1)).mul(1.7).clamp(0, 1)
-    spots[part] = { at, face }
     /** Whether a point moves with a door. */
     const mine: N | false = doored && varying(attribute('aDoor', 'float').greaterThan(0.5).select(1, 0))
     let c: N = map.rgb.mul(vec3(old.color.r, old.color.g, old.color.b)), rough: N = old.roughnessMap ? texture(old.roughnessMap, uv()).g.mul(old.roughness) : float(old.roughness), metal: N = old.metalnessMap ? texture(old.metalnessMap, uv()).b.mul(old.metalness) : float(old.metalness)
@@ -99,6 +98,8 @@ export async function buildCar() {
     const ajar = INSIDE.includes(part) ? sun.in.mul(room.in.oneMinus()) : float(0)
     m.colorNode = c.mul(mix(0.45, 1, shade)).mul(room.in.mul(1.6).add(1).add(ajar.mul(part === 'InCarbonFiber' ? lift(at, mine || float(0)) : 1.1))).add(room.in.mul(0.022)).add(ajar.mul(0.014)); m.roughnessNode = rough; m.metalnessNode = metal
     m.envNode = around(mix(0.06, 1, shade.mul(shade))); m.mrtNode = polished
+    let glassy: { up: N; a: N } | null = null
+    spots[part] = { at, face, color: c, rough, mine }
     if (old.normalMap) m.normalNode = T.normalMap(texture(old.normalMap, uv()), vec2(old.normalScale.x, old.normalScale.y))
     if (part === 'Emissive') m.emissiveNode = (old.emissiveMap ? texture(old.emissiveMap, uv()).rgb : vec3(1)).mul(vec3(old.emissive.r, old.emissive.g, old.emissive.b)).mul(3).mul(u.head)
     // the rear lamps are the same deep red as the bar, their single lights run together behind the lens
@@ -116,6 +117,8 @@ export async function buildCar() {
       const pane = smoothstep(0.85, 0.95, map.a).oneMinus(), edge = dot(normalView, positionViewDirection).abs().oneMinus().pow(4)
       m.opacityNode = mix(map.a, mix(map.a.mul(0.5).add(edge.mul(0.6)).add(0.12), edge.mul(0.25).add(0.05), seat), pane)
       m.side = THREE.DoubleSide
+      // the side window of an open door is clear glass: one looks through it, and at a slant it mirrors the land
+      if (mine) { const up = mine.mul(pane).mul(beside(at)), a = dot(normalView, positionViewDirection).abs().oneMinus().pow(5).mul(0.9).add(0.05); glassy = { up, a }; m.opacityNode = mix(m.opacityNode as N, a, up) }
     }
     if (wheel) {
       const pivot = vec3(select(P.x.greaterThan(0), 0.9, -0.9), 0, u.axles.x), axis = vec3(0, ax.y, ax.x)
@@ -163,14 +166,16 @@ export async function buildCar() {
       m.positionNode = t.p
       if (!old.normalMap) m.normalNode = transformNormalToView(varying(t.n)).normalize()
     }
-    if (INSIDE.includes(part)) m.emissiveNode = ((m.emissiveNode as N) ?? vec3(0)).add(c.min(0.2).add(0.009).mul(sun.lamp).add(sun.gleam(rough)).mul(vec3(1, 0.86, 0.68)).mul(mix(0.35, 1, open)).mul(15))
+    if (INSIDE.includes(part)) { spots[part].glow = (m.emissiveNode as N) ?? vec3(0); m.emissiveNode = spots[part].glow!.add(c.min(0.2).add(0.009).mul(sun.lamp).add(sun.gleam(rough)).mul(vec3(1, 0.86, 0.68)).mul(mix(0.35, 1, open)).mul(15)) }
     if (part === 'Emissive') { const px = screen(at), on = px.x.greaterThanEqual(0); m.colorNode = select(on, vec3(0.006), m.colorNode); m.metalnessNode = select(on, 0, metal); m.roughnessNode = select(on, 0.25, rough); m.emissiveNode = select(on, shown(px), m.emissiveNode) }
-    if (part === 'Steel') { const b = mirror(at, metal); m.colorNode = select(b.on, vec3(0), m.colorNode); m.metalnessNode = select(b.on, 0, metal); m.emissiveNode = select(b.on, b.rgb, (m.emissiveNode as N) ?? vec3(0)) }
+    if (part === 'Steel') { const b = mirror(at, metal); spots[part].screen = b; m.colorNode = select(b.on, vec3(0), m.colorNode); m.metalnessNode = select(b.on, 0, metal); m.emissiveNode = select(b.on, b.rgb, (m.emissiveNode as N) ?? vec3(0)) }
     if (part === 'Cockpit' && old.map) {
+      const hard = m.clone(); hard.transparent = false; hard.depthWrite = true; hard.opacityNode = null
+      // what the glass mirrors does not fade with how clear it is
+      if (glassy) { const { up, a } = glassy as { up: N; a: N }; m.colorNode = mix(m.colorNode as N, vec3(0), up); m.emissiveNode = mix((m.emissiveNode as N) ?? vec3(0), vec3(0), up); m.roughnessNode = mix(m.roughnessNode as N, 0.03, up); m.metalnessNode = mix(m.metalnessNode as N, 0, up); m.envNode = around(mix(mix(0.06, 1, (m.aoNode as N).mul(m.aoNode as N)), float(0.7).div(a), up)) }
       // the panes let the road through; everything else in the cockpit is solid
       const pane = new THREE.Mesh(panes(g, old.map), m)
       pane.renderOrder = 4; pane.frustumCulled = false; pane.name = 'Panes'; car.add(pane)
-      const hard = m.clone(); hard.transparent = false; hard.depthWrite = true; hard.opacityNode = null
       const o2 = new THREE.Mesh(g, hard); o2.frustumCulled = false; o2.receiveShadow = true; o2.name = part; car.add(o2)
       continue
     }
