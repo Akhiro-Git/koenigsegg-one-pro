@@ -242,7 +242,7 @@ function step(c: CarState, input: Input, set: Setup, ground: Ground, dt: number)
   let aim = input.steer * LOCK
   if (!input.exact) {
     // a key is either down or up, so it asks for as much lock as the front tyres can use at this speed
-    const most = Math.min(LOCK, Math.atan((BASE * T.grip * bite * c.hold * G * (0.92 + 0.35 * Math.min(1, (v / 75) ** 2))) / Math.max(v * v, 1)) + 0.07)
+    const most = Math.min(LOCK, Math.atan((BASE * T.grip * bite * c.hold * G * (0.92 + 0.35 * Math.min(1, (v / 75) ** 2))) / Math.max(v * v, 1)) + 0.035)
     aim = input.steer * most * (set.help ? 1 - 0.12 * ramp(28, 80, pace) : 1) // calmer the faster it goes
     // hands that let the wheel turn into a slide
     const rear = Math.atan2(side - turn * LR, Math.max(pace, 3)), over = Math.sign(rear) * Math.max(0, Math.abs(rear) - 0.06)
@@ -257,7 +257,8 @@ function step(c: CarState, input: Input, set: Setup, ground: Ground, dt: number)
   aim = c.ask
   const quick = input.exact ? 14 : (input.steer === 0 || aim * c.wheel < 0 ? 5.2 : 3.6) * (0.62 + 0.38 * ramp(12, 32, pace)) * (0.3 + 0.7 / (1 + (pace / 34) ** 2))
   // at speed the wheel takes a moment to reach the full bend, so that a tap only moves the car over a little
-  const swift = input.exact ? 99 : (aim * c.wheel < 0 || Math.abs(aim) < Math.abs(c.wheel) ? 1.5 : 1) * Math.max(0.09, Math.abs(aim)) / (0.02 + 0.3 * rush)
+  const letGo = aim * c.wheel < 0 || Math.abs(aim) < Math.abs(c.wheel)
+  const swift = input.exact ? 99 : (letGo ? 5 : 1) * Math.max(0.06, Math.abs(aim), Math.abs(c.wheel)) / (0.1 + 0.24 * ramp(8, 40, pace))
   // a tap on the keys while pulling away turns the wheels softly, so that the car does not twitch
   const gentle = input.exact ? 1 : 0.36 + 0.64 * ramp(3, 11, pace)
   { const most = Math.min(quick * gentle, swift) * dt; c.wheel += clamp(aim - c.wheel, -most, most) }
@@ -370,8 +371,9 @@ function step(c: CarState, input: Input, set: Setup, ground: Ground, dt: number)
     const w = W[i], front = i < 2, fade = 1 - 0.35 * ramp(850, 1150, w.disc)
     let t = (want * (front ? set.bias : 1 - set.bias) / 2) * fade
     if (set.help > 0 && pace > 2.5) {
-      const deep = -w.k * Math.sign(v), locks = deep > lockK
-      w.abs = clamp(w.abs + clamp((lockK - 0.012 - deep) * 420, -30, 9) * dt, 0.06, 1)
+      // in a bend the tyres are busy holding the car, so the brakes leave them room for it
+      const most = lockK * Math.sqrt(Math.max(0.3, 1 - (0.85 * w.a / SLIP_Y[i]) ** 2)), deep = -w.k * Math.sign(v), locks = deep > most
+      w.abs = clamp(w.abs + clamp((most - 0.012 - deep) * 420, -30, 9) * dt, 0.06, 1)
       if (locks && c.brake > 0.1) c.working.abs = true
     } else w.abs = 1
     t *= w.abs
@@ -384,7 +386,7 @@ function step(c: CarState, input: Input, set: Setup, ground: Ground, dt: number)
   // stability: hold one front wheel when the car turns more, or one rear wheel when it turns less than asked
   let trim = 1
   if (set.help && pace > 2 && !input.hand && heavy > 4000) {
-    const most = (1.02 * T.grip * bite * c.hold * G) / pace, wish = clamp((v * Math.tan(c.wheel)) / (BASE * (1 + v * v / 3200)), -most, most)
+    const most = (0.93 * T.grip * bite * c.hold * G) / pace, wish = clamp((v * Math.tan(c.wheel)) / (BASE * (1 + v * v / 3200)), -most, most)
     c.w[1] += clamp((wish - turn) * EAGER[set.help], -9, 9) * Math.min(1, (pace - 2) / 4) * dt
   }
   if (set.help > 0 && v > 8 && !input.hand) {
@@ -420,6 +422,8 @@ function step(c: CarState, input: Input, set: Setup, ground: Ground, dt: number)
   const inertia = (2 * SPIN_I[2]) / (G1 * G1), road = (W[2].fx * W[2].r + W[3].fx * W[3].r + (slowT[2] * Math.sign(W[2].spin) + slowT[3] * Math.sign(W[3].spin))) / G1
   const same = ((c.revs - shaft) / dt + torque / ENGINE_I + road / inertia) / (1 / ENGINE_I + 1 / inertia), grab = CLUTCH * c.clutch, through = clamp(same, -grab, grab)
   c.revs = Math.max(60, c.revs + ((torque - through) / ENGINE_I) * dt)
+  // the gearbox brings the engine to the revs of the new gear before the clutch bites, so that a change in the middle of a bend does not upset the car
+  if (set.help && pace > 6 && c.since < 0.4 && c.gear === c.next && c.clutch < 0.95 && shaft > IDLE / RPM) c.revs += (Math.min(shaft, LIMIT / RPM) - c.revs) * Math.min(1, dt * 110)
   // the differential lets the wheels differ in a bend, but not run away
   const both = through * G1, gap = clamp((W[2].spin - W[3].spin) * (SPIN_I[2] / dt) * 0.4, -(90 + 0.3 * Math.abs(both)), 90 + 0.3 * Math.abs(both))
   drive[2] = both / 2 - gap; drive[3] = both / 2 + gap

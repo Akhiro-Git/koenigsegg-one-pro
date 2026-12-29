@@ -491,7 +491,7 @@ export function guide(x: number, z: number, yaw: number, speed: number, steer: n
   const way = Math.abs(off) > Math.PI / 2 ? -1 : 1
   if (way < 0) off = off > 0 ? off - Math.PI : off + Math.PI
   if (Math.abs(off) > 0.5) return 0
-  const bend = way > 0 ? at.bend : -m.bend, turn = speed * bend * 0.75 + off * (steer ? 0.5 : 2.2)
+  const bend = way > 0 ? at.bend : -m.bend, turn = speed * bend * 0.92 + off * (steer ? 0.5 : 2.2)
   return Math.atan((turn * 2.754 * (1 + (speed * speed) / 3200)) / speed) * k * (1 - ramp(0.3, 0.5, Math.abs(off)))
 }
 

@@ -407,7 +407,7 @@ function play(s: Stage, say: (line: string) => void, shop: (open: boolean) => vo
     if (!g.aloft && PHONE) tip.up = tip.down = false
     // how high a jump goes: counting while the car is in the air, then the highest for a moment. Bumps are not worth a number
     const over = m.p[1] - CENTRE.y - ground.height(m.p[0], m.p[2]), up = flying && !g.held
-    if (up) { if (!g.rise) g.peak = 0; g.rise += dt; g.peak = Math.max(g.peak, over); if (g.rise > 0.3 && g.peak > 0.7) { g.high = Math.max(0.1, over); g.stay = 1.8 } }
+    if (up) { if (!g.rise) g.peak = 0; g.rise += dt; g.peak = Math.max(g.peak, over); if (m.fly > 0 ? g.peak > 0.25 : g.rise > 0.3 && g.peak > 0.7) { g.high = Math.max(0.1, over); g.stay = 1.8 } }
     else { g.rise = 0; g.stay -= dt; g.high = g.stay > 0 ? g.peak : 0 }
     const sin = Math.sin(m.yaw), cos = Math.cos(m.yaw), x = m.p[0] - CENTRE.z * sin, z = m.p[2] - CENTRE.z * cos
     // fences and signs give way, and take a little of the speed with them

@@ -21,7 +21,7 @@ export type Look = {
 const DAY: Look = { file: 'sky_day', max: 24, u: 0.6007, tint: [1, 1, 1], elev: 29.05, sun: [9.509, 8.506, 7.079], sky: [0.545, 0.929, 1.585], disc: 1, expose: 0.64, mist: 0, fog: [0.3, 0.4, 0.55], night: 0, wet: 0, snow: 0, rain: 0, flakes: 0, veil: 0, cloud: 0.46, moon: 0 }
 const EVENING: Look = { ...DAY, cloud: 0.52, file: 'sky_low', u: 0.5995, tint: [0.66, 0.50, 0.47], elev: 7, sun: [5.6, 2.75, 1.0], sky: [0.60, 0.62, 0.86], disc: 0.3, expose: 0.95, night: 0.6, fog: [0.42, 0.3, 0.26] }
 const MORNING: Look = { ...DAY, cloud: 0.4, file: 'sky_low', u: 0.5995, tint: [1.0, 0.84, 0.74], elev: 9.5, sun: [9.4, 5.9, 2.9], sky: [0.66, 0.76, 1.02], disc: 0.5, expose: 0.80, fog: [0.5, 0.42, 0.36], veil: 1 }
-const NIGHT: Look = { ...DAY, cloud: 0.45, file: 'sky_night', u: 0.558, tint: [0.0155, 0.019, 0.031], elev: 20, sun: [0.14, 0.195, 0.315], sky: [0.04, 0.051, 0.083], disc: 0, expose: 3.1, night: 1, fog: [0.01, 0.0132, 0.0215], moon: 1 }
+const NIGHT: Look = { ...DAY, cloud: 0.45, file: 'sky_night', u: 0.558, tint: [0.0155, 0.019, 0.031], elev: 12, sun: [0.175, 0.244, 0.394], sky: [0.04, 0.051, 0.083], disc: 0, expose: 3.1, night: 1, fog: [0.01, 0.0132, 0.0215], moon: 1 }
 const GREY: Look = { ...DAY, cloud: 0, file: 'sky_grey', max: 6.67, u: 0.5819, elev: 48, sky: [3.732, 4.05, 4.77], sun: [0.9, 0.88, 0.84], disc: 0, expose: 0.5 }
 const scale = (v: V, k: number, t: V = [1, 1, 1]): V => [v[0] * k * t[0], v[1] * k * t[1], v[2] * k * t[2]]
 

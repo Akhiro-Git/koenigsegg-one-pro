@@ -15,7 +15,7 @@ const MAX = 1100
 /** Light on something small that floats: some sun, the sky, and the lamps of the cars. */
 const lit = (at: N, sunny: number) => {
   const rear = TAIL.a.xyz.sub(at), front = at.sub(LAMPS[0].a.xyz), far = front.length().max(0.5), beam = smoothstep(0.955, 0.995, front.div(far).dot(LAMPS[0].b.xyz)).mul(LAMPS[0].b.w).div(far.mul(far).add(6))
-  return light.sunColor.mul(sunny).add(light.sky.mul(0.85)).add(vec3(1, 0.94, 0.83).mul(beam.mul(0.45)).add(vec3(1, 0.06, 0.03).mul(TAIL.a.w.mul(0.35)).div(rear.dot(rear).add(0.4))).mul(light.night)).div(Math.PI)
+  return light.sunColor.mul(sunny).add(light.sky.mul(0.85)).add(vec3(1, 0.94, 0.83).mul(beam.mul(0.45)).add(vec3(1, 0.10, 0.06).mul(TAIL.a.w.mul(0.07)).div(rear.dot(rear).add(0.8))).mul(light.night)).div(Math.PI)
 }
 
 export function buildLoose() {

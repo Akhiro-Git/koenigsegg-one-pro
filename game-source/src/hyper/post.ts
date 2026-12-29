@@ -72,7 +72,7 @@ export function buildPost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, ca
       }
       // the light at the back is a bar, so what it lays on the road has no hard middle
       const off = place.sub(TAIL.a.xyz), rear = TAIL.a.xyz.add(TAIL.c.mul(off.dot(TAIL.c).clamp(-0.6, 0.6))).sub(place), r2 = rear.dot(rear).add(0.7)
-      glow.addAssign(vec3(1, 0.022, 0.012).mul(TAIL.a.w.div(r2)).mul(n.dot(rear.div(r2.sqrt())).max(0)).mul(smoothstep(-0.05, 0.9, rear.dot(TAIL.b)).mul(0.5)))
+      glow.addAssign(vec3(1, 0.022, 0.012).mul(TAIL.a.w.div(r2)).mul(n.dot(rear.div(r2.sqrt())).max(0)).mul(smoothstep(-0.05, 0.9, rear.dot(TAIL.b)).mul(0.36)))
       seen.addAssign(glow.min(60).mul(albedo.rgb.max(0.012)).div(Math.PI).mul(light.night))
     })
     // street lights and the like
