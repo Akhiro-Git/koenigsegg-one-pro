@@ -120,7 +120,7 @@ function lit(old: THREE.MeshPhysicalNodeMaterial) {
 /** `car`: the group with all parts of the car, `along`: what else sits on the cover. */
 export function makeBay(car: THREE.Group, along: THREE.Object3D[], paint: { color: N; metal: N }) {
   const lid = new THREE.Group(), turn = new THREE.Group(), whole: THREE.Mesh[] = [], open: THREE.Object3D[] = [], posts: { base: THREE.Vector3; at: THREE.Vector3; tube: THREE.Mesh; rod: THREE.Mesh }[] = []
-  let made: Promise<void> | null = null, wide = 0, ready = false, shown = false
+  let made: Promise<void> | null = null, wide = 0, ready = false, shown = false, warm: (() => Promise<unknown>) | null = null
   async function make() {
     const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder)
     const { scene } = await loader.loadAsync(`${KIND.base}engine.glb`); scene.updateMatrixWorld(true)
@@ -154,6 +154,8 @@ export function makeBay(car: THREE.Group, along: THREE.Object3D[], paint: { colo
       tube.castShadow = rod.castShadow = KIND.bounce; tube.frustumCulled = rod.frustumCulled = false; const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.017, 0.05, 20).translate(0, -0.018, 0), bright); foot.position.set(s * 0.752, 0.752, -1.30); foot.castShadow = foot.receiveShadow = true; foot.frustumCulled = false; open.push(foot); posts.push({ base: new THREE.Vector3(s * 0.752, 0.758, -1.30), at: new THREE.Vector3(s * 0.62, 0.79, -1.70), tube, rod }); open.push(tube, rod)
     }
     for (const o of open) o.traverse((q) => { q.renderOrder ||= whole[0].renderOrder })
+    // the graphics card gets to know it all beforehand, or the picture would stand still when the cover opens
+    if (warm) { car.add(...open); const done = warm(); car.remove(...open); await Promise.race([done, new Promise((go) => setTimeout(go, 4000))]).catch(console.warn) }
     ready = true
   }
   const show = (on: boolean) => {
@@ -166,6 +168,8 @@ export function makeBay(car: THREE.Group, along: THREE.Object3D[], paint: { colo
     /** Fetches the engine, the first time. */
     prepare: () => (made ??= make().catch((e) => { made = null; throw e })),
     get ready() { return ready },
+    /** How to show new things to the graphics card before they are drawn. */
+    set warm(f: () => Promise<unknown>) { warm = f },
     /** How far it is open, from 0 to 1. */
     get open() { return shown ? wide : 0 },
     /** `k`: how far the cover is open, from 0 to 1. `night`: how strong the light under it is. */

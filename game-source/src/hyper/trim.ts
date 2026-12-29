@@ -64,6 +64,9 @@ function inAir(at: N, face: N, sheet: number): N {
 const seen = (l: N): N => mix(l.add(0.010).sqrt().mul(2.8).div(l.mul(1.1).add(1)), l.mul(0.8), light.night)
 /** Small lamps leave bright pools, and dark corners. */
 const pool = (l: N): N => l.max(0.00001).pow(1.3).mul(0.85)
+/** What the lamp in the roof gives the inner side of an open door. Outside it hangs in the dark, so it gets nearly as much as when it was shut. */
+const across = (at: N, n: N): N => { const to = vec3(0, 1.0, -0.12).sub(at) as N, far = to.length(); return n.normalize().dot(to.div(far)).mul(0.85).add(0.15).max(0.02).div(far.mul(far).mul(5).add(0.5)).mul(GIVES) }
+const GIVES = 1.8, given = (p: THREE.Vector3, n: THREE.Vector3) => { const x = -p.x, y = 1 - p.y, z = -0.12 - p.z, f = Math.hypot(x, y, z); return (Math.max(0.02, ((n.x * x + n.y * y + n.z * z) / f) * 0.85 + 0.15) / (f * f * 5 + 0.5)) * GIVES }
 const lampColor = vec3(1, 0.88, 0.75)
 
 /** Tilts a surface: `d` is how steep it is along and across its picture `uv`. */
@@ -129,7 +132,7 @@ const mirrored = (at: N, n: N): N => {
 function rich(old: THREE.MeshPhysicalNodeMaterial, o: Spot, covered: boolean) {
   const m = old.clone(), { at, face } = o, k = beside(at), mine = o.mine || float(0), k0 = covered ? varying(attribute('aTrim', 'float')) : float(0), is = (n: number) => step(n - 0.5, k0).mul(step(k0, n + 0.5)), on = step(0.5, k0)
   const uv = flat(at, face), t = covered ? touch(is, uv, float(0.15)) : null, seat = cabin(at).in, hide = o.screen ? select(o.screen.on, 0, 1) : float(1)
-  const day = mix(inAir(at, face, 0), float(0.75), mine), lamps = pool(inAir(at, face, 2)).mul(mine.oneMinus()), ao = seen(day)
+  const day = mix(inAir(at, face, 0), float(0.75), mine), lamps = pool(mix(inAir(at, face, 2), across(at, face), mine)), ao = seen(day)
   let color: N = o.color!, rough: N = o.rough!, metal = old.metalnessNode as N
   if (t) {
     const tone = vec3(0.034, 0.0325, 0.032).mul(is(SUEDE)).add(vec3(0.026, 0.0245, 0.024).mul(is(LEATHER))).add(vec3(0.020, 0.020, 0.021).mul(is(CARPET))).mul(t.shade)
@@ -159,13 +162,14 @@ function cover(g: THREE.BufferGeometry, rules: [number, Box][]) {
 
 /** The file has the left side. The right side is the same, mirrored. */
 function both(src: THREE.Mesh) {
-  const a = src.geometry, n = a.getAttribute('position').count, old = a.index!, pos = a.getAttribute('position'), nor = a.getAttribute('normal'), col = a.getAttribute('color'), surf = a.getAttribute('_surf'), glow = a.getAttribute('_light'), tex = a.getAttribute('uv'), v = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(src.matrixWorld)
-  const P = new Float32Array(n * 6), Q = new Float32Array(n * 6), C = new Uint8Array(n * 8), S = new Uint8Array(n * 8), L = new Uint8Array(n * 8), U = new Float32Array(n * 4), D = new Float32Array(n * 2), index: number[] = [], b8 = (x: number) => Math.round(Math.min(1, Math.max(0, x)) * 255), part = new Uint8Array(n)
+  const a = src.geometry, n = a.getAttribute('position').count, old = a.index!, pos = a.getAttribute('position'), nor = a.getAttribute('normal'), col = a.getAttribute('color'), surf = a.getAttribute('_surf'), glow = a.getAttribute('_light'), tex = a.getAttribute('uv'), v = new THREE.Vector3(), w = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(src.matrixWorld)
+  const P = new Float32Array(n * 6), Q = new Float32Array(n * 6), C = new Uint8Array(n * 8), S = new Uint8Array(n * 8), L = new Uint8Array(n * 8), U = new Float32Array(n * 4), D = new Float32Array(n * 2), index: number[] = [], /* on a phone the edge of the glass is thinner than a point of the picture, and would shine like a wire */ dull = PHONE ? 0.35 : 1, b8 = (x: number) => Math.round(Math.min(1, Math.max(0, x)) * 255), part = new Uint8Array(n)
   for (let i = 0; i < n; i++) {
     const g = (part[i] = Math.round(surf.getW(i) * 16)); const d = g === 8 ? 1 : g < 4 ? g : 0; D[i] = d; D[n + i] = d && d + 1
     v.fromBufferAttribute(pos, i).applyMatrix4(src.matrixWorld); for (const [k, s] of [[i, 1], [n + i, -1]]) { P[k * 3] = v.x * s; P[k * 3 + 1] = v.y; P[k * 3 + 2] = v.z }
     v.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize(); for (const [k, s] of [[i, 1], [n + i, -1]]) { Q[k * 3] = v.x * s; Q[k * 3 + 1] = v.y; Q[k * 3 + 2] = v.z }
-    for (const k of [i, n + i]) for (let j = 0; j < 4; j++) { C[k * 4 + j] = b8(col.getComponent(i, j)); S[k * 4 + j] = j < 3 ? b8(surf.getComponent(i, j)) : 0; L[k * 4 + j] = b8(glow.getComponent(i, j)) }
+    const door = g === 1 ? Math.sqrt(given(w.fromBufferAttribute(pos, i).applyMatrix4(src.matrixWorld), v) / 2) : 0
+    for (const k of [i, n + i]) for (let j = 0; j < 4; j++) { C[k * 4 + j] = b8(col.getComponent(i, j) * (g === 8 && j < 3 ? dull : 1)); S[k * 4 + j] = j < 3 ? b8(surf.getComponent(i, j)) : 0; L[k * 4 + j] = b8(j === 2 && g === 1 ? Math.max(glow.getZ(i), door) : glow.getComponent(i, j)) }
     U[i * 2] = U[(n + i) * 2] = tex.getX(i) * 4 - 2; U[i * 2 + 1] = U[(n + i) * 2 + 1] = tex.getY(i) * 4 - 2
   }
   // what is written stands only on its own side, or it would be the wrong way round

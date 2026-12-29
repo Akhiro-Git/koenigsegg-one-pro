@@ -104,8 +104,7 @@ export async function buildStage(canvas: HTMLCanvasElement, say: (what: string, 
   ;(sun as unknown as { colorNode: unknown }).colorNode = light.sunColor.mul(sunny(T.positionWorld))
   const probe = buildProbe(renderer, { earth, road, trees: forest.mirrored, distant: forest.distant, places: [...places.plain, ...shop.plain, ...tinted(summit.near), ...tinted(village.group), ...tinted(ramps.group)], look: sky.look, sky: sky.full, cars: traffic.cars })
   const loose = buildLoose(), post = buildPost(renderer, scene, camera, sky.look, loose, o)
-  // the older way of drawing only finishes such work between two pictures, and leaves things out until then
-  if (!(renderer.backend as { isWebGLBackend?: boolean }).isWebGLBackend) car.trim.warm = () => post.pass.compileAsync(renderer)
+  car.trim.warm = car.bay.warm = () => post.pass.compileAsync(renderer)
   let expose = 0.64, now = lookOf({ sky: 'clear', hour: 'day' })
   const change = async (air: Air) => {
     const l = lookOf(air)
