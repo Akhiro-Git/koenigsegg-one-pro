@@ -25,7 +25,7 @@ const POKES = (x: number, y: number, z: number) => Math.abs(x) > 0.7 && y > 0.55
 const arch = (x: number, y: number, z: number) => { const f = THREE.MathUtils.smoothstep; return 0.055 * f(Math.abs(x), 0.69, 0.75) * f(y, 0.5, 0.62) * f(-z, 0.98, 1.24) * (1 - f(-z, 1.72, 1.98)) }
 
 /** The same number for all points at one place. */
-function places(p: THREE.BufferAttribute) {
+export function places(p: THREE.BufferAttribute) {
   const at = new Map<string, number>(), to = new Uint32Array(p.count)
   for (let i = 0; i < p.count; i++) { const k = `${Math.round(p.getX(i) * 1e4)},${Math.round(p.getY(i) * 1e4)},${Math.round(p.getZ(i) * 1e4)}`, n = at.get(k); if (n === undefined) { at.set(k, i); to[i] = i } else to[i] = n }
   return to
@@ -64,9 +64,9 @@ function lining(g: THREE.BufferGeometry, thick = 0.009) {
 
 const lamp = uniform(0)
 /** Flat coordinates for a fine pattern: seen along the way the surface faces most. */
-const flat = () => { const n = varying(normalGeometry).abs(), p = varying(positionGeometry); return select(n.y.greaterThan(n.x.max(n.z)), p.xz, select(n.x.greaterThan(n.z), p.zy, p.xy)) }
+export const flat = (p: N = varying(positionGeometry), face: N = varying(normalGeometry)) => { const n = face.abs(); return select(n.y.greaterThan(n.x.max(n.z)), p.xz, select(n.x.greaterThan(n.z), p.zy, p.xy)) }
 /** Woven carbon: every thread goes over two and under two, and shines in its own direction. */
-function weave(uv: N) {
+export function weave(uv: N) {
   const q = uv.div(0.0042), c = floor(q), over = step(2, c.x.add(c.y).mod(4)), f = fract(q).sub(0.5), near = smoothstep(0.9, 0.35, fwidth(q.x).max(fwidth(q.y))), round = mix(f.x, f.y, over)
   return { shade: mix(float(1), mix(0.55, 1.5, over).mul(round.mul(round).mul(-1.6).add(1.15)), near), tilt: vec2(mix(f.x, float(0), over), mix(float(0), f.y, over)).mul(near) }
 }
@@ -140,8 +140,8 @@ export function makeBay(car: THREE.Group, along: THREE.Object3D[], paint: { colo
       }
       const rule = COVER[o.name] ?? GONE[o.name]
       if (!rule || !o.isMesh) continue
-      const [mine, rest] = split(o.geometry, rule), like = (g: THREE.BufferGeometry, m = o.material) => { const c = new THREE.Mesh(g, m); c.castShadow = o.castShadow; c.receiveShadow = o.receiveShadow; c.renderOrder = o.renderOrder; c.frustumCulled = false; c.name = `${o.name} open`; return c }
-      whole.push(o); open.push(like(rest, o.name === 'Base' ? lit(o.material as THREE.MeshPhysicalNodeMaterial) : o.material))
+      const [mine, rest] = split(o.geometry, rule), plain = (o.userData.plain ?? o.material) as THREE.Material, like = (g: THREE.BufferGeometry, m = plain) => { const c = new THREE.Mesh(g, m); c.castShadow = o.castShadow; c.receiveShadow = o.receiveShadow; c.renderOrder = o.renderOrder; c.frustumCulled = false; c.name = `${o.name} open`; return c }
+      whole.push(o); open.push(like(rest, o.name === 'Base' ? lit(o.material as THREE.MeshPhysicalNodeMaterial) : plain))
       if (o.name === 'Base') { const p = rest.getAttribute('position').clone() as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + arch(p.getX(i), p.getY(i), p.getZ(i))); rest.setAttribute('position', p) }
       if (COVER[o.name]) lid.add(like(mine))
       if (o.name === 'Body') { const inside = new THREE.Mesh(lining(mine), carbonInside()); inside.frustumCulled = false; inside.receiveShadow = true; inside.castShadow = false; inside.name = 'Lining'; lid.add(inside) }

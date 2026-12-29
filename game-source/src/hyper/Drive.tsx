@@ -342,10 +342,16 @@ function play(s: Stage, say: (line: string) => void, shop: (open: boolean) => vo
       const d = g.flank
       if (d.want) { close(); return }
       if (Math.abs(g.c.speed) >= 0.5) { say('Stop first, then the doors open'); return }
-      shut(); d.want = true; d.was = [view.az, view.el]
-      // whoever sits in the car stays there
-      if (!g.sits && !g.held) { d.a = (Math.sin(view.az) > 0.3 ? -1 : 1) * 1.98; d.e = 0.24; d.zoom = 1; Object.assign(view, { az: 0, el: 0, zoom: 1 }) }
-      if (!PHONE && !shown) { shown = true; say('Press G again to close them') }
+      if (fetching) return
+      shut(); fetching = true; const wait = setTimeout(() => say('Getting the doors ready'), 500)
+      // without the fine detail the doors still open
+      s.car.trim.prepare().catch(console.error).then(() => {
+        clearTimeout(wait); fetching = false; if (d.want || Math.abs(g.c.speed) >= 0.5) return
+        d.want = true; d.was = [view.az, view.el]
+        // whoever sits in the car stays there
+        if (!g.sits && !g.held) { d.a = (Math.sin(view.az) > 0.3 ? -1 : 1) * 1.98; d.e = 0.24; d.zoom = 1; Object.assign(view, { az: 0, el: 0, zoom: 1 }) }
+        if (!PHONE && !shown) { shown = true; say('Press G again to close them') }
+      })
     }, /** In the driver's seat. */ sits: false,
     hood() {
       const l = g.lid, still = () => Math.abs(g.c.speed) < 0.5
@@ -357,7 +363,7 @@ function play(s: Stage, say: (line: string) => void, shop: (open: boolean) => vo
     },
     leave() { if (g.held) { g.held = false; g.show = 0; shop(false) } },
     /** A picture in photo mode: nothing moves, only the camera. */
-    still(dt: number) { s.car.move(g.c, g.chain); s.car.doors.set(g.flank.l, g.flank.r); inside.update(s.renderer, s.probe.scene, s.car.group, g.c, setup, false); s.post.exposure.value += (s.expose() - s.post.exposure.value) * ease(4, dt); aimShot(cam, s.car.group, dt) },
+    still(dt: number) { s.car.move(g.c, g.chain); s.car.doors.set(g.flank.l, g.flank.r); s.car.trim.set(Math.max(g.flank.l, g.flank.r), false); inside.update(s.renderer, s.probe.scene, s.car.group, g.c, setup, false); s.post.exposure.value += (s.expose() - s.post.exposure.value) * ease(4, dt); aimShot(cam, s.car.group, dt) },
     light: ignite, back() { const { p, yaw } = g.c, to = nearestRoad(p[0], p[1], p[2], yaw, s.traffic.cars); g.put(level(makeCar(to.x, to.z, to.yaw, ground))); g.parked = true; s.roadside.mend() }, put(c: CarState) { g.c = c; g.cut = true; Object.assign(g.lid, { want: false, k: 0, near: 0 }); s.car.bay.set(0, 0); Object.assign(g.flank, { want: false, l: 0, r: 0, near: 0 }); g.parked = false; g.hurt = 0; g.high = g.rise = g.stay = 0; g.leave() }, step, listen }
   const moved = solid((x, z) => { const l: Thing[] = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = key(x + i * 12, z + j * 12); l.push(...(cells.get(k) ?? []), ...(rocks.get(k) ?? [])) } return l })
   const off = new THREE.Vector3(), cam = s.camera, canopy = (x: number, z: number) => {
@@ -367,7 +373,7 @@ function play(s: Stage, say: (line: string) => void, shop: (open: boolean) => vo
   }, wheels = rolling(s.loose, canopy)
   /** The side of the car that the workshop's camera is on. */
   const flank = () => Math.sign(Math.sin(0.62 + view.az)) || 1
-  let loading = false, told = false, shown = false
+  let loading = false, fetching = false, told = false, shown = false, asked = false
   const from0 = new THREE.Vector3(), aim0 = new THREE.Vector3()
   const shut = () => { const l = g.lid; if (!l.want) return; l.want = false; Object.assign(view, { az: l.was[0], el: l.was[1], zoom: 1, idle: 0 }) }
   const close = () => { const d = g.flank; if (!d.want) return; d.want = false; if (d.near) Object.assign(view, { az: d.was[0], el: d.was[1], zoom: 1, idle: 0 }) }
@@ -425,7 +431,9 @@ function play(s: Stage, say: (line: string) => void, shop: (open: boolean) => vo
       const go = d.want ? dt / 2.3 : -dt / 1.5, held = d.want ? d.l < 0.06 : d.l > 0.94
       d.l = Math.max(0, Math.min(1, d.l + go)); if (!held) d.r = Math.max(0, Math.min(1, d.r + go))
     }
-    s.car.doors.set(d.l, d.r)
+    // the fine detail inside is fetched once somebody sits down there
+    if (g.sits && !asked) { asked = true; s.car.trim.prepare().catch(console.error) }
+    s.car.doors.set(d.l, d.r); s.car.trim.set(Math.max(d.l, d.r), g.sits)
     // the workshop: whoever stops on the ring stays there until the gas is pressed again
     const [ox, oz] = inShop(m.p[0], m.p[2]), near = Math.hypot(ox, oz), indoors = Math.abs(ox) < SHOP.wide / 2 && Math.abs(oz) < SHOP.long / 2
     if (!indoors) g.served = g.met = false

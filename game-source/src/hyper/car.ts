@@ -10,8 +10,9 @@ import { light, T, type N } from './kit'
 import { P as KIND } from './phone'
 import { around, polished } from './probe'
 import { chains } from './chains'
-import { daylight, DOORED, doors, hinged, mark } from './doors'
+import { daylight, DOORED, doors, hinged, lift, mark } from './doors'
 import { makeBay } from './bay'
+import { makeTrim } from './trim'
 import { join } from './merge'
 import { BODY, FINISH, METAL, STRIPES, TRIM, type Look } from './look'
 import { madeRims, type Rim } from './rims'
@@ -47,6 +48,8 @@ export async function buildCar() {
   const car = new THREE.Group()
   const radius = [0.33, 0.35]
   let refit = (_: Rim) => {}, fitted: Rim = 'original'
+  /** Where a point of each part is and which way it faces. Every such pair is one of the few things a point can hand on. */
+  const spots: Record<string, { at: N; face: N }> = {}
   let spun: THREE.Mesh | undefined, net: THREE.Mesh | undefined, shots = 0, pace = 1 / 60
   // which of the four wheels a point belongs to: front left, front right, rear left, rear right
   const P = positionGeometry, which = select(P.z.greaterThan(0), select(P.x.greaterThan(0), vec4(1, 0, 0, 0), vec4(0, 1, 0, 0)), select(P.x.greaterThan(0), vec4(0, 0, 1, 0), vec4(0, 0, 0, 1)))
@@ -67,10 +70,15 @@ export async function buildCar() {
     if (old.map) old.map.anisotropy = KIND.slant
     const doored = DOORED.includes(part); if (doored) mark(g, part)
     const at = varying(P), face = varying(normalGeometry), open = varying(g.getAttribute('_shade') ? attribute('_shade', 'float') : float(1)).mul(1.7).clamp(0, 1)
+    spots[part] = { at, face }
+    /** Whether a point moves with a door. */
+    const mine: N | false = doored && varying(attribute('aDoor', 'float').greaterThan(0.5).select(1, 0))
     let c: N = map.rgb.mul(vec3(old.color.r, old.color.g, old.color.b)), rough: N = old.roughnessMap ? texture(old.roughnessMap, uv()).g.mul(old.roughness) : float(old.roughness), metal: N = old.metalnessMap ? texture(old.metalnessMap, uv()).b.mul(old.metalness) : float(old.metalness)
     if (part === 'Body') { c = mix(c, u.paint, mask.r); metal = mix(metal, u.metal, mask.r); rough = mix(rough, u.rough, mask.r) }
     if (part === 'Rims') { c = u.wheel.mul(map.r.mul(4).add(0.7)); metal = float(1); rough = float(0.32) }
     c = mix(c, u.accent, mask.g)
+    // the back of a door's skin is bare and dark; it only shows through the gaps of an open one
+    if (part === 'Body' && mine) { const back = select(T.frontFacing, 0, mine); c = mix(c, vec3(0.012), back); metal = mix(metal, 0, back); rough = mix(rough, 0.8, back) }
     let relief: N
     if (part === 'Tyre') {
       // a thin line on the side of the rubber
@@ -85,11 +93,11 @@ export async function buildCar() {
     if (INSIDE.includes(part)) shade = mix(0.35, 1, open)
     if (part !== 'Body') shade = shade.mul(mix(0.35, 1, smoothstep(0.12, 0.42, at.y)))
     if (part === 'Tyre') shade = shade.max(0.5)
-    const room = cabin(at), sun = daylight(at, face, doored); shade = mix(shade, shade.max(room.light), room.in); shade = mix(shade, shade.max(at.y.mul(0.45).add(0.55).min(0.95)), sun.in)
+    const room = cabin(at), sun = daylight(at, face, mine); shade = mix(shade, shade.max(room.light), room.in); shade = mix(shade, shade.max(at.y.mul(0.45).add(0.55).min(0.95)), sun.in)
     m.aoNode = shade
     // eyes get used to the dark inside an open car, so the leather and the carbon there are shown a little lighter
     const ajar = INSIDE.includes(part) ? sun.in.mul(room.in.oneMinus()) : float(0)
-    m.colorNode = c.mul(mix(0.45, 1, shade)).mul(room.in.mul(1.6).add(1).add(ajar.mul(1.1))).add(room.in.mul(0.022)).add(ajar.mul(0.014)); m.roughnessNode = rough; m.metalnessNode = metal
+    m.colorNode = c.mul(mix(0.45, 1, shade)).mul(room.in.mul(1.6).add(1).add(ajar.mul(part === 'InCarbonFiber' ? lift(at, mine || float(0)) : 1.1))).add(room.in.mul(0.022)).add(ajar.mul(0.014)); m.roughnessNode = rough; m.metalnessNode = metal
     m.envNode = around(mix(0.06, 1, shade.mul(shade))); m.mrtNode = polished
     if (old.normalMap) m.normalNode = T.normalMap(texture(old.normalMap, uv()), vec2(old.normalScale.x, old.normalScale.y))
     if (part === 'Emissive') m.emissiveNode = (old.emissiveMap ? texture(old.emissiveMap, uv()).rgb : vec3(1)).mul(vec3(old.emissive.r, old.emissive.g, old.emissive.b)).mul(3).mul(u.head)
@@ -155,7 +163,7 @@ export async function buildCar() {
       m.positionNode = t.p
       if (!old.normalMap) m.normalNode = transformNormalToView(varying(t.n)).normalize()
     }
-    if (INSIDE.includes(part)) m.emissiveNode = ((m.emissiveNode as N) ?? vec3(0)).add(c.min(0.2).add(0.009).mul(sun.lamp).add(sun.gleam(rough)).mul(vec3(1, 0.86, 0.68)).mul(mix(0.35, 1, open)).mul(23))
+    if (INSIDE.includes(part)) m.emissiveNode = ((m.emissiveNode as N) ?? vec3(0)).add(c.min(0.2).add(0.009).mul(sun.lamp).add(sun.gleam(rough)).mul(vec3(1, 0.86, 0.68)).mul(mix(0.35, 1, open)).mul(15))
     if (part === 'Emissive') { const px = screen(at), on = px.x.greaterThanEqual(0); m.colorNode = select(on, vec3(0.006), m.colorNode); m.metalnessNode = select(on, 0, metal); m.roughnessNode = select(on, 0.25, rough); m.emissiveNode = select(on, shown(px), m.emissiveNode) }
     if (part === 'Steel') { const b = mirror(at, metal); m.colorNode = select(b.on, vec3(0), m.colorNode); m.metalnessNode = select(b.on, 0, metal); m.emissiveNode = select(b.on, b.rgb, (m.emissiveNode as N) ?? vec3(0)) }
     if (part === 'Cockpit' && old.map) {
@@ -184,7 +192,7 @@ export async function buildCar() {
   /** The cover over the engine, with the wing and the light bar on it. */
   const bay = makeBay(car, [...strip, wing as unknown as THREE.Object3D], { color: u.paint, metal: u.metal })
   return {
-    bay, doors,
+    bay, doors, trim: makeTrim(car, spots),
     group: car, light: u, wing: (k: number) => tiltWing(wing, k),
     tyre: fitTyre,
     /** Puts on what was chosen in the workshop. */

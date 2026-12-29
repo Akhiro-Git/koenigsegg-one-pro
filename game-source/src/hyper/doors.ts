@@ -50,11 +50,13 @@ export function hinged(p: N = positionGeometry, n: N = normalGeometry) {
     n: select(on, of('now').mul(vec4(n, 0)).xyz, n) as N,
   }
 }
-/** Daylight that comes in where a door is open. `at`: the place on the closed car. `door`: whether the part has points that belong to a door. */
-export function daylight(at: N, face: N, door: boolean) {
+/** Eyes get used to the dark deep inside the cabin, and more so in the footwell. */
+export const lift = (at: N, door: N): N => mix(smoothstep(0.82, 0.5, at.x.abs()).mul(1.9).add(smoothstep(0.55, 0.3, at.y).mul(smoothstep(0.66, 0.5, at.x.abs())).mul(2.2)).add(0.9), 0.9, door)
+/** Daylight that comes in where a door is open. `at`: the place on the closed car. `door`: 1 for the points that belong to a door. `floor`: also down to the carpet. */
+export function daylight(at: N, face: N, door: N | false, floor = false) {
   const k = at.x.greaterThan(0).select(ajar.x, ajar.y) as N, side = at.x.abs()
-  const room = smoothstep(0.02, 0.62, side).mul(0.7).add(0.3).mul(step(side, 0.93)).mul(smoothstep(0.12, 0.3, at.y)).mul(smoothstep(-1.0, -0.62, at.z)).mul(smoothstep(0.95, 0.72, at.z))
-  const mine = door ? varying(attribute('aDoor', 'float').greaterThan(0.5).select(1, 0)) : float(0)
+  const room = smoothstep(0.02, 0.62, side).mul(0.7).add(0.3).mul(step(side, 0.93)).mul(floor ? smoothstep(0.04, 0.1, at.y) : smoothstep(0.12, 0.3, at.y)).mul(smoothstep(-1.0, -0.62, at.z)).mul(floor ? smoothstep(1.12, 0.98, at.z) : smoothstep(0.95, 0.72, at.z))
+  const mine = door || float(0)
   const open = room.max(mine).mul(k)
   // the lamp sits in the roof between the seats: what faces it and is near it gets the most, a door that stands outside the least
   const to = vec3(0, 1.0, -0.12).sub(at) as N, far = to.length()
