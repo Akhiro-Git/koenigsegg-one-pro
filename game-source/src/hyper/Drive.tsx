@@ -5,6 +5,7 @@ import { ACCENTS, DEFAULT_SPEC, PAINTS, WHEELS, type Spec } from '../car/options
 import { keepSound, savedSound, savedSpec } from '../drive/door'
 import { driveSound } from '../drive/engine'
 import { watchKeys } from '../drive/keys'
+import { canFill, fill, useFull } from './fullscreen'
 import { grabView, settleView, view, watchView } from '../drive/view'
 import { CENTRE, LIMIT, makeCar, TOP, type CarState, type Input, type Setup } from '../sim/chassis'
 import { keepSetup, savedSetup } from '../sim/Garage'
@@ -106,6 +107,7 @@ export function Drive() {
   const stage = useRef<Stage>(null), live = useRef({ going, seat, level, air, photo: false, garage: false, music: false, horn: 'sport' as Horn }), speed = useRef<HTMLSpanElement>(null), gear = useRef<HTMLSpanElement>(null), revs = useRef<HTMLDivElement>(null), fps = useRef<HTMLSpanElement>(null), dot = useRef<SVGCircleElement>(null)
   const ctx = useRef<AudioContext>(null), sound = useRef<ReturnType<typeof driveSound>>(null), reset = useRef(() => {}), chosenLevel = useRef(BY_HAND), later = useRef(0), kept = useRef<Level>(LEVEL)
   const [look, setLook] = useState<Look>(() => savedLook(chosen())), [tyre, setTyre] = useState(() => savedSetup().tyre), [garage, setGarage] = useState(false), [photo, setPhoto] = useState(false), [music, setMusic] = useState(false)
+  const full = useFull()
   const horn = useRef<ReturnType<typeof makeHorn>>(null), honking = useRef(false), tipper = useRef<HTMLDivElement>(null), opener = useRef<HTMLButtonElement>(null), game = useRef<ReturnType<typeof play>>(null), grab = useRef<(() => void) | null>(null)
   live.current = { going, seat, level, air, photo, garage, music, horn: look.horn }
 
@@ -279,6 +281,7 @@ export function Drive() {
           <button type="button" className={link} onClick={(e) => { setAir({ ...air, hour: after(HOUR, air.hour) }); e.currentTarget.blur() }}>{HOUR[air.hour]}</button>
           <button type="button" className={link} onClick={(e) => { change.current(); e.currentTarget.blur() }}>Graphics: {LEVELS[level].label}{chosenLevel.current && anew(level) ? ', loading' : ''}</button>
           <button type="button" className={link} onClick={(e) => { setHeard(!heard); e.currentTarget.blur() }}>Sound {heard ? 'on' : 'off'}</button>
+          {canFill() && <button type="button" className={link} onClick={(e) => { fill(); e.currentTarget.blur() }}>{full ? 'Exit full screen' : 'Full screen'}</button>}
         </div>}
       </div>}
       {meter && !photo && <span ref={fps} className={`pointer-events-none absolute rounded bg-ink/70 px-3 py-2 text-white tabular-nums ${PHONE ? 'inset-x-0 top-[calc(4.4rem+env(safe-area-inset-top))] mx-auto w-fit max-w-[16rem] text-center text-xs' : 'top-20 left-8 text-sm'}`} />}
@@ -325,7 +328,7 @@ function play(s: Stage, say: (line: string) => void, shop: (open: boolean) => vo
   const rocks = new globalThis.Map<number, { x: number; z: number; r: number }[]>(), into = (to: typeof cells, t: { x: number; z: number; r: number }) => { const k = key(t.x, t.z), l = to.get(k); if (l) l.push(t); else to.set(k, [t]) }
   for (const t of s.trees) if (t.size > 0.3) into(cells, { x: t.x, z: t.z, r: t.r * t.size })
   for (const t of [...s.roadside.solid, ...s.places.solid]) into(rocks, t)
-  const g = { c: fresh() as CarState, aim: START.yaw, far: 0, climb: 0, hurt: 0, tail: 0.45, flap: 0, gas: 0, gear: 1, crackle: 0, calm: 9, cut: true, jump: null as { x: number; z: number; t: number } | null, /** After a reset the handbrake holds the car, also on a slope, until somebody drives. */ parked: false, /** Other tyres or wheels were just put on: for so many more seconds the front wheels are turned and the camera is beside one, `close` from 0 to 1. */ show: 0, close: 0, /** On a ramp or in the air. */ aloft: false, drop: 0, /** How far the snow chains are on, from 0 to 1. The car then also stands higher. */ chain: 0, setup, /** In the workshop: whether the car stands on the ring, was already looked after, and the pedals have been let go since. */ held: false, served: false, free: false, met: false,
+  const g = { c: fresh() as CarState, aim: START.yaw, far: 0, climb: 0, hurt: 0, tail: 0.45, flap: 0, gas: 0, gear: 1, crackle: 0, calm: 9, cut: true, /** After a reset the handbrake holds the car, also on a slope, until somebody drives. */ parked: false, /** Other tyres or wheels were just put on: for so many more seconds the front wheels are turned and the camera is beside one, `close` from 0 to 1. */ show: 0, close: 0, /** On a ramp or in the air. */ aloft: false, drop: 0, /** How far the snow chains are on, from 0 to 1. The car then also stands higher. */ chain: 0, setup, /** In the workshop: whether the car stands on the ring, was already looked after, and the pedals have been let go since. */ held: false, served: false, free: false, met: false,
     /** The cover over the engine: whether it should be open, how far it is, how close the camera is to it, and from where that looks. */
     lid: { want: false, k: 0, near: 0, a: 1.1, e: 0.6, zoom: 1, was: [0, 0] }, /** For how long the car has been standing. */ rest: 0,
     hood() {
@@ -339,7 +342,7 @@ function play(s: Stage, say: (line: string) => void, shop: (open: boolean) => vo
     leave() { if (g.held) { g.held = false; g.show = 0; shop(false) } },
     /** A picture in photo mode: nothing moves, only the camera. */
     still(dt: number) { s.car.move(g.c, g.chain); inside.update(s.renderer, s.probe.scene, s.car.group, g.c, setup, false); s.post.exposure.value += (s.expose() - s.post.exposure.value) * ease(4, dt); aimShot(cam, s.car.group, dt) },
-    light: ignite, back() { const { p, yaw } = g.c, to = nearestRoad(p[0], p[1], p[2], yaw, s.traffic.cars); g.put(level(makeCar(to.x, to.z, to.yaw, ground))); g.parked = true; s.roadside.mend() }, put(c: CarState) { g.c = c; g.cut = true; Object.assign(g.lid, { want: false, k: 0, near: 0 }); s.car.bay.set(0, 0); g.parked = false; g.hurt = 0; g.jump = null; g.leave() }, step }
+    light: ignite, back() { const { p, yaw } = g.c, to = nearestRoad(p[0], p[1], p[2], yaw, s.traffic.cars); g.put(level(makeCar(to.x, to.z, to.yaw, ground))); g.parked = true; s.roadside.mend() }, put(c: CarState) { g.c = c; g.cut = true; Object.assign(g.lid, { want: false, k: 0, near: 0 }); s.car.bay.set(0, 0); g.parked = false; g.hurt = 0; g.leave() }, step }
   const moved = solid((x, z) => { const l: Thing[] = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = key(x + i * 12, z + j * 12); l.push(...(cells.get(k) ?? []), ...(rocks.get(k) ?? [])) } return l })
   const off = new THREE.Vector3(), cam = s.camera, canopy = (x: number, z: number) => {
     let all = 0
@@ -395,14 +398,11 @@ function play(s: Stage, say: (line: string) => void, shop: (open: boolean) => vo
     let { bump, scrape } = moved(m, input.exact ? input : { ...input, guide: guide(m.p[0], m.p[2], m.yaw, m.speed, input.steer) }, fitted, dt)
     const line = s.edge.hold(m, input.gas > 0.4, dt)
     if (line) say(line)
-    // how far a jump went
     const flying = m.wheels.every((w) => !w.load)
     const high = (m.fly > 0 && (m.wheels.filter((w) => w.load > 0).length < 3 || (ground.launch?.(m.p[0], m.p[2]) ?? false))) || (flying && m.p[1] - CENTRE.y - ground.height(m.p[0], m.p[2]) > 0.5)
     // for a moment longer, so that the two buttons on a phone don't flicker
     g.drop = high && !g.held ? 0.4 : g.drop - dt; g.aloft = g.drop > 0
     if (!g.aloft && PHONE) tip.up = tip.down = false
-    if (m.fly && m.wheels.every((w) => !w.load)) { if (!g.jump) g.jump = { x: m.p[0], z: m.p[2], t: 0 }; g.jump.t += dt }
-    else if (g.jump) { const { t } = g.jump, far = Math.hypot(m.p[0] - g.jump.x, m.p[2] - g.jump.z); g.jump = null; if (t > 0.75 && !line) say(`${Math.round(far)} metres through the air`) }
     const sin = Math.sin(m.yaw), cos = Math.cos(m.yaw), x = m.p[0] - CENTRE.z * sin, z = m.p[2] - CENTRE.z * cos
     // fences and signs give way, and take a little of the speed with them
     const floor = m.p[1] - CENTRE.y - ground.height(m.p[0], m.p[2])
