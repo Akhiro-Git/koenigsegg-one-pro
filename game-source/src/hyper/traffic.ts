@@ -74,10 +74,14 @@ export async function buildTraffic() {
     const way = i % 2 ? 1 : -1
     return { name, m, g, shell, pane, wheels, data, way, s: ((i + r() * 0.5) / FLEET.length) * LONG, v: 15, turn: 0, half: m.size[2] / 2, wide: m.size[0] / 2 - 0.12, shove: 0, slide: 0, yawed: 0, twist: 0, aside: 0, swerve: 0, mind: 0, wary: 0, last: 0, flash: 0, lod: 0, hit: 0, keen: 0.86 + r() * 0.2, x: 0, z: 0, yaw: 0 }
   })
+  const samples = ([['body', body], ['glass', glass]] as const).map(([k, m]) => { const o = new THREE.Mesh(cars[0].m.parts[1][k], m); o.userData = cars[0].data; o.receiveShadow = true; o.visible = false; if (m === glass) o.renderOrder = 5; o.name = 'Sample'; group.add(o); return o })
   const wrap = (d: number) => ((d % LONG) + LONG * 1.5) % LONG - LONG / 2, at = (s: number) => { const u = (((s % LONG) + LONG) % LONG) / STEP, i = Math.floor(u) % COUNT, a = marks[i], b = marks[(i + 1) % COUNT], f = u - Math.floor(u); return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f, dx: a.dx + (b.dx - a.dx) * f, dz: a.dz + (b.dz - a.dz) * f, bank: a.bank + (b.bank - a.bank) * f, bend: a.bend, rise: (b.y - a.y) / STEP } }
   const m4 = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3()
   return {
     group, cars,
+    /** Paint and glass as they are from close by, for the graphics card to get to know while the page loads. They stay there unseen: what nobody uses is forgotten, and
+     *  the picture would stand still whenever another car comes near. */
+    sample(on: boolean) { for (const o of samples) o.visible = on },
     /** Drives everyone on by one step. Gives back how hard somebody was hit. */
     update(me: { s: number; off: number; along: number; across: number } | undefined, car: CarState | undefined, dt: number, eye: THREE.Vector3) {
       let bump = 0

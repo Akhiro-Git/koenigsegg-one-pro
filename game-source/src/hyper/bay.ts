@@ -120,7 +120,7 @@ function lit(old: THREE.MeshPhysicalNodeMaterial) {
 /** `car`: the group with all parts of the car, `along`: what else sits on the cover. */
 export function makeBay(car: THREE.Group, along: THREE.Object3D[], paint: { color: N; metal: N }) {
   const lid = new THREE.Group(), turn = new THREE.Group(), whole: THREE.Mesh[] = [], open: THREE.Object3D[] = [], posts: { base: THREE.Vector3; at: THREE.Vector3; tube: THREE.Mesh; rod: THREE.Mesh }[] = []
-  let made: Promise<void> | null = null, wide = 0, ready = false, shown = false, warm: (() => Promise<unknown>) | null = null
+  let made: Promise<void> | null = null, wide = 0, ready = false, shown = false, warm: ((parts: THREE.Object3D[]) => Promise<unknown>) | null = null
   async function make() {
     const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder)
     const { scene } = await loader.loadAsync(`${KIND.base}engine.glb`); scene.updateMatrixWorld(true)
@@ -155,7 +155,7 @@ export function makeBay(car: THREE.Group, along: THREE.Object3D[], paint: { colo
     }
     for (const o of open) o.traverse((q) => { q.renderOrder ||= whole[0].renderOrder })
     // the graphics card gets to know it all beforehand, or the picture would stand still when the cover opens
-    if (warm) { car.add(...open); const done = warm(); car.remove(...open); await Promise.race([done, new Promise((go) => setTimeout(go, 4000))]).catch(console.warn) }
+    if (warm) await Promise.race([warm(open), new Promise((go) => setTimeout(go, 9000))]).catch(console.warn)
     ready = true
   }
   const show = (on: boolean) => {
@@ -169,7 +169,7 @@ export function makeBay(car: THREE.Group, along: THREE.Object3D[], paint: { colo
     prepare: () => (made ??= make().catch((e) => { made = null; throw e })),
     get ready() { return ready },
     /** How to show new things to the graphics card before they are drawn. */
-    set warm(f: () => Promise<unknown>) { warm = f },
+    set warm(f: (parts: THREE.Object3D[]) => Promise<unknown>) { warm = f },
     /** How far it is open, from 0 to 1. */
     get open() { return shown ? wide : 0 },
     /** `k`: how far the cover is open, from 0 to 1. `night`: how strong the light under it is. */

@@ -104,7 +104,19 @@ export async function buildStage(canvas: HTMLCanvasElement, say: (what: string, 
   ;(sun as unknown as { colorNode: unknown }).colorNode = light.sunColor.mul(sunny(T.positionWorld))
   const probe = buildProbe(renderer, { earth, road, trees: forest.mirrored, distant: forest.distant, places: [...places.plain, ...shop.plain, ...tinted(summit.near), ...tinted(village.group), ...tinted(ramps.group)], look: sky.look, sky: sky.full, cars: traffic.cars })
   const loose = buildLoose(), post = buildPost(renderer, scene, camera, sky.look, loose, o)
-  car.trim.warm = car.bay.warm = () => post.pass.compileAsync(renderer)
+  // New parts of the car, before anybody sees them. Translating their materials is done aside, but the graphics card only finishes one when it
+  // draws it for the first time. So each is drawn once, one in every few pictures: a single triangle, hidden inside the closed car.
+  const waiting: (() => void)[] = [], pictures = async (k: number) => { while (k--) await new Promise<void>((go) => waiting.push(go)) }
+  car.trim.warm = car.bay.warm = async (parts) => {
+    const g = car.group, known = new Set<unknown>(); g.traverse((q) => known.add((q as THREE.Mesh).material))
+    g.add(...parts); const done = post.pass.compileAsync(renderer); g.remove(...parts); await done
+    const each: THREE.Mesh[] = []
+    for (const q of parts) q.traverse((c) => { const o = c as THREE.Mesh; if (!o.isMesh || known.has(o.material)) return; known.add(o.material); const m = new THREE.Mesh(o.geometry, o.material); m.frustumCulled = false; m.receiveShadow = o.receiveShadow; m.renderOrder = -6; m.name = 'First'; each.push(m) })
+    for (const m of each) {
+      const { start, count } = m.geometry.drawRange
+      m.geometry.setDrawRange(0, 3); g.add(m); await pictures(1); g.remove(m); m.geometry.setDrawRange(start, count); await drawn(renderer); await pictures(2)
+    }
+  }
   let expose = 0.64, now = lookOf({ sky: 'clear', hour: 'day' })
   const change = async (air: Air) => {
     const l = lookOf(air)
@@ -130,6 +142,7 @@ export async function buildStage(canvas: HTMLCanvasElement, say: (what: string, 
   /** The first time something is drawn, the graphics card has to get ready for it, which can take seconds. So all of it is drawn
    *  once here, one kind of thing after the other, also what stands behind the camera. `frame` draws a whole picture. */
   const warm = async (frame: () => void) => {
+    traffic.sample(true)
     const parts = scene.children.filter((q) => !(q as THREE.Light).isLight && q !== sun.target), held: [THREE.Object3D, THREE.Object3D][] = [], loose: THREE.Object3D[] = [], known = new Set<unknown>(), all = new Set<unknown>()
     const once = async () => {
       cut = true
@@ -162,6 +175,7 @@ export async function buildStage(canvas: HTMLCanvasElement, say: (what: string, 
       warming = false
       for (const [to, c] of held) to.children.push(c)
       for (const c of loose) c.frustumCulled = true
+      traffic.sample(false)
     }
     // a few whole pictures, until they come quickly one after the other
     let quick = 0, was = performance.now()
@@ -205,6 +219,7 @@ export async function buildStage(canvas: HTMLCanvasElement, say: (what: string, 
       // the lake keeps the view its picture was taken from, so a new one for every second picture is enough
       if (n % (camera.position.y > 60 ? 8 : P.lakeTurn) === 1 || fresh > 0) probe.lake(camera) // from high up it changes slowly
       post.render()
+      for (const go of waiting.splice(0)) go()
     },
   }
 }

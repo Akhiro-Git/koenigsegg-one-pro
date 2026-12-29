@@ -182,24 +182,24 @@ function both(src: THREE.Mesh) {
 }
 
 export function makeTrim(car: THREE.Group, spots: Record<string, Spot>) {
-  let made: Promise<void> | null = null, shown = false, ready = false, warm: (() => Promise<unknown>) | null = null, shut = 0, all!: THREE.Mesh
+  let made: Promise<void> | null = null, fetched = false, shown = false, ready = false, warm: ((parts: THREE.Object3D[]) => Promise<unknown>) | null = null, shut = 0, all!: THREE.Mesh
   const swaps: { o: THREE.Mesh; g: [THREE.BufferGeometry, THREE.BufferGeometry]; m: [THREE.Material, THREE.Material] }[] = []
   async function make() {
     const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder)
-    const [{ scene }] = await Promise.all([loader.loadAsync(`${KIND.base}trim.glb`), fetchCloth(), fetchAir()]); scene.updateMatrixWorld(true)
+    const [{ scene }] = await Promise.all([loader.loadAsync(`${KIND.base}trim.glb`), fetchCloth(), fetchAir()]); fetched = true; scene.updateMatrixWorld(true)
     let src!: THREE.Mesh; scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) src = o as THREE.Mesh })
     const g = both(src); shut = g.shut; all = new THREE.Mesh(g.all, fabric()); all.name = 'Trim'; all.frustumCulled = false; all.receiveShadow = true
     for (const n of ['Cockpit', 'Seats', 'InCarbonFiber', 'Steel']) { const o = car.getObjectByName(n) as THREE.Mesh, m = o.material as THREE.MeshPhysicalNodeMaterial, c = COVERS[n]; swaps.push({ o, g: [o.geometry, c ? cover(o.geometry, c) : o.geometry], m: [m, rich(m, spots[n], !!c)] }); o.userData.plain = m }
     // the graphics card gets to know the new surfaces beforehand, or the picture would stand still when they first appear.
-    if (warm) { const like = [all, ...swaps.map(({ o, g, m }) => { const c = new THREE.Mesh(g[1], m[1]); c.frustumCulled = false; c.receiveShadow = o.receiveShadow; return c })]; car.add(...like); const done = warm(); car.remove(...like); await done.catch(console.warn) }
+    if (warm) { const like = [all, ...swaps.map(({ o, g, m }) => { const c = new THREE.Mesh(g[1], m[1]); c.frustumCulled = false; c.receiveShadow = o.receiveShadow; return c })]; await warm(like).catch(console.warn) }
     ready = true
   }
   return {
-    /** Fetches the detail, the first time. Nobody waits longer than three seconds for it: it then appears once it is there. */
-    prepare: () => Promise.race([(made ??= make().catch((e) => { made = null; throw e })), new Promise<void>((go) => setTimeout(go, 3000))]),
+    /** Fetches the detail, the first time. Nobody waits longer than three seconds for a slow line: it then appears once it is there. What is there is made ready first. */
+    prepare: () => Promise.race([(made ??= make().catch((e) => { made = null; throw e })), new Promise<void>((go) => { setTimeout(() => fetched || go(), 3000); setTimeout(go, 9000) })]),
     get ready() { return ready },
     /** How to show new things to the graphics card before they are drawn. */
-    set warm(f: () => Promise<unknown>) { warm = f },
+    set warm(f: (parts: THREE.Object3D[]) => Promise<unknown>) { warm = f },
     /** `ajar`: how far a door is open. `seated`: whether somebody looks from the driver's seat. */
     set(ajar: number, seated: boolean) {
       const on = ready && (ajar > 0 || seated)
