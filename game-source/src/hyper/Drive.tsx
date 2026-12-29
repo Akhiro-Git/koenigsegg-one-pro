@@ -4,6 +4,7 @@ import { CAR } from '../brand'
 import { ACCENTS, DEFAULT_SPEC, PAINTS, WHEELS, type Spec } from '../car/options'
 import { keepSound, savedSound, savedSpec } from '../drive/door'
 import { driveSound } from '../drive/engine'
+import { hear } from './speakers'
 import { watchKeys } from '../drive/keys'
 import { canFill, fill, useFull } from './fullscreen'
 import { grabView, settleView, view, watchView } from '../drive/view'
@@ -137,10 +138,10 @@ export function Drive() {
       const frame = (dt: number, t: number) => {
         const l = live.current
         // in photo mode the world stands still and only the camera moves
-        if (l.photo) { lag = t - clock; g.still(dt); s.draw(clock, true); grab.current?.(); grab.current = null; return }
+        if (l.photo) { lag = t - clock; g.still(dt); g.listen(); s.draw(clock, true); grab.current?.(); grab.current = null; return }
         clock = t - lag; if (honking.current) ears.horn = 0.3
         const k = l.going ? keys.read() : PARKED, p = l.going ? pad.read(dt) : null, how: Input = p && !(k.gas || k.brake || k.steer || k.hand) ? p : k, lean = l.going ? Number(tip.up) - Number(tip.down) : 0
-        g.step(lean ? { ...how, tilt: lean } : how, dt, l.seat, sound.current)
+        g.step(lean ? { ...how, tilt: lean } : how, dt, l.seat, sound.current); g.listen()
         if (tipper.current) tipper.current.hidden = !g.aloft
         if (height.current) { const h = g.high, text = h > 0 ? `${h < 9.95 ? h.toFixed(1) : Math.round(h)} m` : ''; if (text && height.current.textContent !== text) height.current.textContent = text; height.current.style.opacity = text ? '1' : '0' }
         if (opener.current) { const b = opener.current, words = g.lid.want ? 'Close' : 'Open engine'; b.hidden = !(g.lid.want || g.rest > 0.5); if (b.textContent !== words) b.textContent = words }
@@ -344,7 +345,7 @@ function play(s: Stage, say: (line: string) => void, shop: (open: boolean) => vo
     leave() { if (g.held) { g.held = false; g.show = 0; shop(false) } },
     /** A picture in photo mode: nothing moves, only the camera. */
     still(dt: number) { s.car.move(g.c, g.chain); inside.update(s.renderer, s.probe.scene, s.car.group, g.c, setup, false); s.post.exposure.value += (s.expose() - s.post.exposure.value) * ease(4, dt); aimShot(cam, s.car.group, dt) },
-    light: ignite, back() { const { p, yaw } = g.c, to = nearestRoad(p[0], p[1], p[2], yaw, s.traffic.cars); g.put(level(makeCar(to.x, to.z, to.yaw, ground))); g.parked = true; s.roadside.mend() }, put(c: CarState) { g.c = c; g.cut = true; Object.assign(g.lid, { want: false, k: 0, near: 0 }); s.car.bay.set(0, 0); g.parked = false; g.hurt = 0; g.high = g.rise = g.stay = 0; g.leave() }, step }
+    light: ignite, back() { const { p, yaw } = g.c, to = nearestRoad(p[0], p[1], p[2], yaw, s.traffic.cars); g.put(level(makeCar(to.x, to.z, to.yaw, ground))); g.parked = true; s.roadside.mend() }, put(c: CarState) { g.c = c; g.cut = true; Object.assign(g.lid, { want: false, k: 0, near: 0 }); s.car.bay.set(0, 0); g.parked = false; g.hurt = 0; g.high = g.rise = g.stay = 0; g.leave() }, step, listen }
   const moved = solid((x, z) => { const l: Thing[] = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = key(x + i * 12, z + j * 12); l.push(...(cells.get(k) ?? []), ...(rocks.get(k) ?? [])) } return l })
   const off = new THREE.Vector3(), cam = s.camera, canopy = (x: number, z: number) => {
     let all = 0
@@ -374,6 +375,12 @@ function play(s: Stage, say: (line: string) => void, shop: (open: boolean) => vo
     cam.position.set(to.x + Math.sin(th) * r1, to.y + up, to.z + Math.cos(th) * r1); cam.lookAt(dir.lerp(to, Math.min(1, k * 2.2))); cam.fov += (THREE.MathUtils.lerp(44, 27, tight ** 1.5) - cam.fov) * k
     // the workshop's panel covers one side, so the engine is put in the middle of what is left
     if (g.held && !PHONE) cam.rotateY(-Math.atan(Math.tan((cam.fov * Math.PI) / 360) * cam.aspect * Math.min(0.5, 400 / innerWidth)) * k)
+  }
+  const looks = new THREE.Vector3(), over = new THREE.Vector3(), within = new THREE.Vector3()
+  /** Where the ears are, for the music that plays in the car. */
+  function listen() {
+    cam.getWorldDirection(looks); over.set(0, 1, 0).applyQuaternion(cam.quaternion)
+    const [x, y, z] = s.car.group.worldToLocal(within.copy(cam.position)); hear(s.car.group.position, cam.position, looks, over, Math.abs(x) < 0.8 && y > 0.3 && y < 1.2 && Math.abs(z + 0.1) < 1, 0)
   }
   function step(input: Input, dt: number, seat: 'chase' | 'driver', sound: ReturnType<typeof driveSound> | null) {
     const m = g.c, l = g.lid
