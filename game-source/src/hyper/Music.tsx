@@ -20,6 +20,11 @@ export function fromLink(text: string): string | null {
   return video && ok.test(video) ? `${video}?` : null
 }
 
+type Source = 'mine' | 'radio' | 'player'
+/** Only one thing plays at a time. Whatever starts calls this first, and it ends the others: the own songs, the station, and the player of YouTube or TuneIn, that can only be closed. */
+let source: Source | undefined, shutPlayer = () => {}
+const turn = (to: Source) => { source = to; if (to !== 'mine') only?.el.pause(); if (to !== 'radio') radio.stop(); if (to !== 'player') shutPlayer() }
+
 /** Songs, one after the other. It lives as long as the page, whether the panel is open or not. */
 function player() {
   const el = new Audio(); el.volume = 0.7
@@ -37,11 +42,13 @@ function player() {
       tell(); return fresh.length
     },
     remove(id: number) { const mine = list[at]?.id === id, on = !el.paused; list = list.filter((s) => s.id !== id); store('readwrite', (s) => s.delete(id)).catch(() => {}); if (mine) { el.pause(); if (list.length) { load(at); if (on) void p.play() } else el.removeAttribute('src') } else at = Math.max(0, list.findIndex((s) => s.id === p.song?.id)); tell() },
-    async play(i?: number) { radio.stop(); recent = 'mine'; through(el); if (i !== undefined) load(i); else if (!el.src && list.length) load(0); try { await el.play() } catch { if (list.length > 1 && el.error) p.next() } tell() },
+    async play(i?: number) { turn('mine'); recent = 'mine'; through(el); if (i !== undefined) load(i); else if (!el.src && list.length) load(0); try { await el.play() } catch { if (source === 'mine' && list.length > 1 && el.error) p.next() } tell() },
     toggle() { if (el.paused) void p.play(); else el.pause(); tell() },
     next(by = 1) { if (list.length) void p.play(at + by) },
   }
-  el.onended = () => p.next(); el.onplay = el.onpause = () => tell()
+  el.onended = () => { if (source === 'mine') p.next() }; el.onpause = () => tell()
+  // the media keys of a keyboard or a headset can start a song too
+  el.onplay = () => { if (source !== 'mine') turn('mine'); tell() }
   return p
 }
 let only: ReturnType<typeof player> | undefined
@@ -69,7 +76,7 @@ const radio = (() => {
   return {
     get on() { return on }, get state() { return state }, get last() { return last }, listen(f: () => void) { tell = f },
     start(s: Station) {
-      only?.el.pause(); recent = 'radio'; last = on = s; tries = 0
+      turn('radio'); recent = 'radio'; last = on = s; tries = 0
       if (!el) { el = new Audio(); el.crossOrigin = 'anonymous'; el.volume = music().el.volume; el.onplaying = () => { clearTimeout(clock); tries = 0; state = 'playing'; tell() }; el.onerror = () => { if (on) trouble() }; el.onended = () => { if (on) trouble() }; el.onwaiting = () => { if (on && state === 'playing') wait(12000, trouble) } }
       through(el); call()
     },
@@ -105,15 +112,15 @@ export const musicKey = (what: 'toggle' | 'next') => { if (what === 'toggle' && 
 
 export function Music({ shown, close, show }: { shown: boolean; close: () => void; show: () => void }) {
   const m = music(), [, redraw] = useState(0), [tab, setTab] = useState<'mine' | 'radio' | 'youtube'>('mine'), [link, setLink] = useState(() => { try { return localStorage.getItem(LINK) ?? '' } catch { return '' } }), [tube, setTube] = useState<{ src: string; who: 'YouTube' | 'TuneIn' } | null>(null), [wrong, setWrong] = useState(''), pick = useRef<HTMLInputElement>(null), field = useRef<HTMLInputElement>(null)
-  useEffect(() => { const again = () => redraw((n) => n + 1); m.listen(again); radio.listen(again); void m.restore() }, [m])
+  useEffect(() => { const again = () => redraw((n) => n + 1); m.listen(again); radio.listen(again); void m.restore(); shutPlayer = () => setTube(null); return () => { shutPlayer = () => {} } }, [m])
   // files can also be dropped anywhere on the picture
   useEffect(() => {
     const over = (e: DragEvent) => e.preventDefault(), drop = (e: DragEvent) => { e.preventDefault(); const f = [...(e.dataTransfer?.files ?? [])]; if (f.length && m.add(f)) show() }
     addEventListener('dragover', over); addEventListener('drop', drop)
     return () => { removeEventListener('dragover', over); removeEventListener('drop', drop) }
   }, [m, show])
-  const start = () => { const to = fromLink(link); if (!to) { setWrong('That is not a YouTube or YouTube Music link.'); return } setWrong(''); m.el.pause(); radio.stop(); try { localStorage.setItem(LINK, link.trim()) } catch { /* only for now */ } setTube({ who: 'YouTube', src: `https://www.youtube.com/embed/${to}${to.endsWith('?') ? '' : '&'}autoplay=1&playsinline=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}` }) }
-  const tune = (s: Station) => { if (radio.on === s) { radio.stop(); return } if (s.frame) { m.el.pause(); radio.stop(); setTube({ who: 'TuneIn', src: s.frame }) } else { setTube(null); radio.start(s) } }
+  const start = () => { const to = fromLink(link); if (!to) { setWrong('That is not a YouTube or YouTube Music link.'); return } setWrong(''); turn('player'); try { localStorage.setItem(LINK, link.trim()) } catch { /* only for now */ } setTube({ who: 'YouTube', src: `https://www.youtube.com/embed/${to}${to.endsWith('?') ? '' : '&'}autoplay=1&playsinline=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}` }) }
+  const tune = (s: Station) => { if (radio.on === s) { radio.stop(); return } if (s.frame) { turn('player'); setTube({ who: 'TuneIn', src: s.frame }) } else radio.start(s) }
   const playing = !m.el.paused, button = 'min-h-11 cursor-pointer rounded-md px-4 text-[15px] font-medium shadow-[inset_0_0_0_1.5px_rgb(17_18_20/0.22)] hover:shadow-[inset_0_0_0_1.5px_rgb(17_18_20/0.7)]'
   return <>
     {/* YouTube asks for its player to stay in sight, at least 200 dots high, with nothing on top of it */}
@@ -126,10 +133,10 @@ export function Music({ shown, close, show }: { shown: boolean; close: () => voi
       <div role="tablist" className="mt-3 flex gap-5 border-b border-ink/15 text-[15px]">{([['mine', 'Your files'], ['radio', 'Radio'], ['youtube', 'YouTube']] as const).map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className="-mb-px min-h-11 cursor-pointer border-b-2 border-transparent font-medium text-muted aria-selected:border-ink aria-selected:text-ink">{label}</button>)}</div>
       {tab === 'mine' ? <>
         {m.list.length ? <>
-          <p className="mt-4 truncate font-medium">{m.song?.name}</p>
+          <p className="mt-4 shrink-0 truncate font-medium">{m.song?.name}</p>
           <div className="mt-2 flex items-center gap-2"><button type="button" onClick={() => m.next(-1)} className={button}>Back</button><button type="button" onClick={() => m.toggle()} className="btn min-w-24 flex-1">{playing ? 'Pause' : 'Play'}</button><button type="button" onClick={() => m.next()} className={button}>Next</button></div>
           <label className="mt-2 flex items-center gap-4 text-[15px]"><span className="font-medium">Volume</span><input type="range" min={0} max={100} onPointerUp={(e) => e.currentTarget.blur()} defaultValue={m.el.volume * 100} onChange={(e) => { m.el.volume = Number(e.target.value) / 100; radio.volume(m.el.volume) }} className="h-11 w-full cursor-pointer accent-[#111214]" /></label>
-          <ul className="mt-1 min-h-0 flex-1 overflow-y-auto overscroll-contain text-[15px]">{m.list.map((s, i) => <li key={s.id} className="flex items-center gap-2"><button type="button" onClick={() => void m.play(i)} className={`min-h-11 min-w-0 flex-1 cursor-pointer truncate text-left underline-offset-4 hover:underline ${s.id === m.song?.id ? 'font-semibold' : ''}`}>{s.name}</button><button type="button" aria-label={`Remove ${s.name}`} onClick={() => m.remove(s.id)} className="min-h-11 cursor-pointer px-2 text-muted underline-offset-4 hover:underline">Remove</button></li>)}</ul>
+          <ul className={`mt-1 text-[15px] ${PHONE ? 'shrink-0' : 'min-h-0 flex-1 overflow-y-auto overscroll-contain'}`}>{m.list.map((s, i) => <li key={s.id} className="flex items-center gap-2"><button type="button" onClick={() => void m.play(i)} className={`min-h-11 min-w-0 flex-1 cursor-pointer truncate text-left underline-offset-4 hover:underline ${s.id === m.song?.id ? 'font-semibold' : ''}`}>{s.name}</button><button type="button" aria-label={`Remove ${s.name}`} onClick={() => m.remove(s.id)} className="min-h-11 cursor-pointer px-2 text-muted underline-offset-4 hover:underline">Remove</button></li>)}</ul>
         </> : <p className="mt-4 text-[15px] text-muted">Choose songs from this {PHONE ? 'phone' : 'computer'}{PHONE ? '' : ', or drop them on the picture'}. They stay on it and are never uploaded.</p>}
         <button type="button" onClick={() => pick.current?.click()} className={m.list.length ? `${button} mt-3 w-full` : 'btn mt-4 w-full'}>{m.list.length ? 'Add more songs' : 'Choose songs'}</button>
         <input ref={pick} type="file" accept="audio/*,.mp3,.m4a,.flac,.ogg,.wav" multiple hidden onChange={(e) => { m.add([...(e.target.files ?? [])]); e.target.value = '' }} />

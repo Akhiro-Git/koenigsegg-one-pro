@@ -50,7 +50,7 @@ export function carSpeakers(ctx: BaseAudioContext, to: AudioNode = ctx.destinati
       else { L.setPosition(eye.x, eye.y, eye.z); L.setOrientation(look.x, look.y, look.z, up.x, up.y, up.z) } // Firefox
       set(place.positionX, car.x, t); set(place.positionY, car.y + 0.7, t); set(place.positionZ, car.z, t)
       const o = soft(0, 0.7, open)
-      set(inside.gain, seated ? 1 : 0, slow); set(outside.gain, seated ? 0 : 1.25 + 0.5 * o, slow)
+      set(inside.gain, seated ? 1 : 0, slow); set(outside.gain, seated ? 0 : 1.25 - 0.35 * o, slow)
       set(wall1.frequency, 340 * (9000 / 340) ** o, slow); set(wall2.frequency, 900 * (14000 / 900) ** o, slow); set(hum.gain, 6 - 4 * o, slow); set(leak.gain, 0.035 + 0.2 * o, slow)
       set(air.frequency, Math.max(1800, 17000 / (1 + d / 45)), slow)
       // with the doors open some of the cabin's bass gets away
