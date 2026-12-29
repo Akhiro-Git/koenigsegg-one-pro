@@ -18,8 +18,9 @@ export function Menu({ choices }: { choices: Choice[] }) {
   </div>
 }
 
+const TILT = [['Steer', 'Tilt the phone'], ['Drive', 'Hold the right side'], ['Brake and reverse', 'Hold the left side'], ['Handbrake', 'Hold left, slide down'], ['Look around', 'Drag the upper part'], ['In the air', 'Nose up, Nose down'], ['Doors and engine', 'Stop, then tap Open']]
 const HANDS = [['Steer', 'Slide your left thumb'], ['Drive', 'Hold Gas'], ['Brake and reverse', 'Hold Brake'], ['Look around', 'Drag the picture'], ['Zoom', 'Two fingers'], ['In the air', 'Nose up, Nose down'], ['Doors and engine', 'Stop, then tap Open']]
-export const Touch = ({ children }: { children?: ReactNode }) => <>
-  <dl className="mt-4 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-[15px]">{HANDS.map(([what, how]) => <div key={what} className="contents"><dt className="text-muted">{what}</dt><dd className="font-medium">{how}</dd></div>)}</dl>
+export const Touch = ({ tilt, children }: { tilt: boolean; children?: ReactNode }) => <>
+  <dl className="mt-4 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-[15px]">{(tilt ? TILT : HANDS).map(([what, how]) => <div key={what} className="contents"><dt className="text-muted">{what}</dt><dd className="font-medium">{how}</dd></div>)}</dl>
   {children}
 </>

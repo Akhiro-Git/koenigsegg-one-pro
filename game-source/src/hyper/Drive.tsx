@@ -12,6 +12,7 @@ import { CENTRE, LIMIT, makeCar, TOP, type CarState, type Input, type Setup } fr
 import { keepSetup, savedSetup } from '../sim/Garage'
 import { watchPads } from '../sim/pad'
 import { Thumbs } from '../sim/Thumbs'
+import { askTilt, keepTilt, savedTilt, Tilt } from './Tilt'
 import { burn, crackle, ignite } from './flame'
 import { Controls, First } from './Controls'
 import { Garage } from './Garage'
@@ -107,7 +108,7 @@ export function Drive() {
   const box = useRef<HTMLDivElement>(null), [load, setLoad] = useState({ what: 'Loading', done: 0.02 }), [ready, setReady] = useState(false), [failed, setFailed] = useState(''), [crashed, setCrashed] = useState(gaveUp), [going, setGoing] = useState(false), [quip, setQuip] = useState({ text: '', n: 0 }), [heard, setHeard] = useState(savedSound), [meter, setMeter] = useState(q.has('fps')), [level, setLevel] = useState<Level>(LEVEL), [air, setAir] = useState<Air>(() => { if (place) return { ...place.air, sky: place.air.sky in SKY ? place.air.sky : 'clear' }; const s = q.get('sky'), h = q.get('hour'); return { sky: s && Object.hasOwn(SKY, s) ? (s as Air['sky']) : 'clear', hour: h && Object.hasOwn(HOUR, h) ? (h as Air['hour']) : 'day' } }), [seat, setSeat] = useState<'chase' | 'driver'>(place?.seat ?? (q.get('seat') === 'driver' ? 'driver' : 'chase'))
   const stage = useRef<Stage>(null), live = useRef({ going, seat, level, air, photo: false, garage: false, music: false, help: false, horn: 'sport' as Horn }), speed = useRef<HTMLSpanElement>(null), gear = useRef<HTMLSpanElement>(null), revs = useRef<HTMLDivElement>(null), fps = useRef<HTMLSpanElement>(null), dot = useRef<SVGCircleElement>(null)
   const ctx = useRef<AudioContext>(null), sound = useRef<ReturnType<typeof driveSound>>(null), reset = useRef(() => {}), chosenLevel = useRef(BY_HAND), later = useRef(0), kept = useRef<Level>(LEVEL)
-  const [look, setLook] = useState<Look>(() => savedLook(chosen())), [tyre, setTyre] = useState(() => savedSetup().tyre), [garage, setGarage] = useState(false), [photo, setPhoto] = useState(false), [music, setMusic] = useState(false), [help, setHelp] = useState(false)
+  const [look, setLook] = useState<Look>(() => savedLook(chosen())), [tyre, setTyre] = useState(() => savedSetup().tyre), [garage, setGarage] = useState(false), [photo, setPhoto] = useState(false), [music, setMusic] = useState(false), [help, setHelp] = useState(false), [tilt, setTilt] = useState(savedTilt)
   const full = useFull()
   const horn = useRef<ReturnType<typeof makeHorn>>(null), honking = useRef(false), tipper = useRef<HTMLDivElement>(null), opener = useRef<HTMLButtonElement>(null), sider = useRef<HTMLButtonElement>(null), height = useRef<HTMLParagraphElement>(null), game = useRef<ReturnType<typeof play>>(null), grab = useRef<(() => void) | null>(null)
   live.current = { going, seat, level, air, photo, garage, music, help, horn: look.horn }
@@ -269,7 +270,14 @@ export function Drive() {
     document.addEventListener('pointerlockchange', free)
     return () => document.removeEventListener('pointerlockchange', free)
   }, [music, help, garage, photo, going])
-  const start = () => { ctx.current ??= new AudioContext(); sound.current ??= driveSound(ctx.current, '../hyper/start'); sound.current.volume(heard ? 1 : 0); sound.current.start(); horn.current ??= makeHorn(ctx.current); void horn.current.load(look.horn).catch(() => {}); (window as unknown as { game?: { light(): void } }).game?.light(); setGoing(true); if (!PHONE) grabView(box.current!); if (PHONE) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}) }
+  /** Tilting needs the phone's motion sensor. Without it the buttons come back, so that nobody stands on the road without a steering wheel. */
+  const wheel = () => {
+    void askTilt().then((ok) => { if (!ok) { setTilt(false); setQuip((q) => ({ text: 'No motion sensor, so here are the buttons.', n: q.n + 1 })) } })
+  }
+  const swap = (on: boolean) => { keepTilt(on); setTilt(on); if (on && going) { wheel(); hold() } else if (!on) screen.orientation?.unlock?.() }
+  // a picture that turns round while somebody steers would be no fun. Only possible in full screen, and not on an iPhone
+  const hold = () => { try { void (screen.orientation as unknown as { lock?: (t: string) => Promise<void> })?.lock?.(screen.orientation.type).catch(() => {}) } catch { /* then it may turn */ } }
+  const start = () => { if (PHONE && tilt) wheel(); ctx.current ??= new AudioContext(); sound.current ??= driveSound(ctx.current, '../hyper/start'); sound.current.volume(heard ? 1 : 0); sound.current.start(); horn.current ??= makeHorn(ctx.current); void horn.current.load(look.horn).catch(() => {}); (window as unknown as { game?: { light(): void } }).game?.light(); setGoing(true); if (!PHONE) grabView(box.current!); if (PHONE) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => { if (tilt) hold() }, () => {}) }
 
   return (
     <main className="touch-manipulation fixed inset-0 overflow-hidden bg-[#15171a] select-none">
@@ -280,6 +288,7 @@ export function Drive() {
           { what: seat === 'chase' ? 'Driver’s seat' : 'Outside view', do: () => setSeat(seat === 'chase' ? 'driver' : 'chase'), shut: true },
           { what: 'Photo mode', do: () => picture.current(), shut: true },
           { what: 'Music', do: songs, shut: true },
+          { what: 'Steering', now: tilt ? 'Tilt' : 'Buttons', do: () => swap(!tilt) },
           { what: 'Controls', do: () => keys.current(), shut: true },
           { what: 'Weather', now: SKY[air.sky], do: () => setAir({ ...air, sky: after(SKY, air.sky) }) },
           { what: 'Time of day', now: HOUR[air.hour], do: () => setAir({ ...air, hour: after(HOUR, air.hour) }) },
@@ -302,14 +311,14 @@ export function Drive() {
       </div>}
       {meter && !photo && <span ref={fps} className={`pointer-events-none absolute rounded bg-ink/70 px-3 py-2 text-white tabular-nums ${PHONE ? 'inset-x-0 top-[calc(4.4rem+env(safe-area-inset-top))] mx-auto w-fit max-w-[16rem] text-center text-xs' : 'top-20 left-8 text-sm'}`} />}
       {going && <Music shown={music && !photo} close={() => setMusic(false)} show={showMusic} />}
-      {going && help && !photo && !garage && <Controls close={() => setHelp(false)} />}
+      {going && help && !photo && !garage && <Controls tilt={tilt} close={() => setHelp(false)} />}
       {going && garage && !photo && <Garage look={look} set={paint} tyre={tyre} fit={fit} toot={(h) => { if (ctx.current?.state === 'running') horn.current?.toot(h) }} leave={() => game.current?.leave()} />}
       {going && photo && <Photo canvas={canvas} sharp={sharp} leave={back} />}
       {going && !photo && !garage && <>
         {(PHONE || !(music || help)) && <Map to={dot} />}
         <p role="status" className="pointer-events-none absolute inset-x-6 top-[17%] text-center">{quip.text && <Quip key={quip.n} text={quip.text} />}</p>
         <p ref={height} aria-hidden style={{ opacity: 0 }} className={`title pointer-events-none absolute inset-x-0 text-center text-white tabular-nums transition-opacity duration-300 [text-shadow:0_1px_12px_rgb(0_0_0/0.5)] ${PHONE ? 'top-[24%] text-4xl' : 'top-[12%] text-7xl'}`} />
-        {PHONE && <Thumbs />}
+        {PHONE && (tilt ? <Tilt /> : <Thumbs />)}
         {PHONE && <div ref={tipper} hidden className="absolute right-5 bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+8.75rem)]"><div className="flex gap-3">{(['up', 'down'] as const).map((w) => { const rest = () => { tip[w] = false }; return <button key={w} type="button" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); tip[w] = true }} onPointerUp={rest} onPointerCancel={rest} onLostPointerCapture={rest} className="h-12 w-22 touch-none rounded-2xl bg-ink/45 text-[13px] font-semibold text-white active:bg-ink/75">Nose {w}</button> })}</div></div>}
         {PHONE && <div className="pointer-events-none absolute right-5 bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+8.75rem)] flex gap-3 *:pointer-events-auto"><button ref={sider} type="button" hidden onClick={() => game.current?.sides()} className="h-12 rounded-2xl bg-ink/45 px-5 text-[13px] font-semibold text-white active:bg-ink/75">Open doors</button><button ref={opener} type="button" hidden onClick={() => game.current?.hood()} className="h-12 rounded-2xl bg-ink/45 px-5 text-[13px] font-semibold text-white active:bg-ink/75">Open engine</button></div>}
         {PHONE && <button type="button" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); honk.current(true) }} onPointerUp={() => honk.current(false)} onPointerCancel={() => honk.current(false)} onLostPointerCapture={() => honk.current(false)} className="absolute bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+6.75rem)] left-5 h-10 w-22 touch-none rounded-2xl bg-ink/45 text-[13px] font-semibold text-white active:bg-ink/75">Horn</button>}
@@ -323,7 +332,7 @@ export function Drive() {
           <h1 className={`title ${PHONE ? 'text-3xl' : 'text-4xl'}`}>Drive the {CAR}</h1>
           {failed ? <><p role="alert" className="mt-4 text-[15px]">{failed}</p><a href={`./drive.html${location.search}`} className="mt-4 inline-flex min-h-11 items-center text-[15px] font-medium underline underline-offset-4">Drive the simpler version instead</a></> : crashed ? <><p role="alert" className="mt-4 text-[15px]">Loading stopped last time, perhaps because the phone ran out of memory. Closing other apps and tabs helps.</p><button type="button" onClick={() => setCrashed(false)} className="btn mt-5 w-full">Try again</button><a href={`./drive.html${location.search}`} className="mt-3 inline-flex min-h-11 items-center text-[15px] font-medium underline underline-offset-4">Drive the simpler version instead</a></> : <>
             {SLOW && <p className="mt-4 text-[15px]">This browser draws without the graphics chip, so driving here will be very slow. Turning on graphics acceleration in the browser’s settings helps a lot. <a href={`./drive.html${location.search}`} className="font-medium underline underline-offset-4">Drive the simpler version</a></p>}
-            <First />
+            <First tilt={tilt} swap={() => swap(!tilt)} />
             <div className={`${PHONE ? 'mt-5' : 'mt-7'} flex min-h-[52px] flex-col justify-end`}>{ready ? <button type="button" onClick={start} className="btn w-full">Start driving</button> : <Loading {...load} />}</div>
             <Credits />
           </>}
