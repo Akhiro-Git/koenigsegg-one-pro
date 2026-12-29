@@ -183,7 +183,7 @@ export function buildPost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, ca
     forget() { if (taa) sharp.forget = true },
     air(l: Look) { murk.value = l.mist; veil.value = l.veil; fog.value.setRGB(l.fog[0] / Math.PI, l.fog[1] / Math.PI, l.fog[2] / Math.PI) },
     /** Tells the picture where the lamps of the nearest cars are. */
-    lamps(car: THREE.Object3D, others: { g: THREE.Object3D; m: { size: number[] } }[], cam: THREE.Camera, tail: number) {
+    lamps(car: THREE.Object3D, others: { g: THREE.Object3D; m: { size: number[] } }[], cam: THREE.Camera, tail: number, cover = 0) {
       const near = others.filter((o) => o.g.visible && o.g.position.distanceToSquared(cam.position) < 160 ** 2).sort((a, b) => a.g.position.distanceToSquared(cam.position) - b.g.position.distanceToSquared(cam.position))
       LAMPS.forEach(({ a, b }, i) => {
         const o = i ? near[i - 1]?.g : car
@@ -191,6 +191,8 @@ export function buildPost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, ca
         const long = i ? near[i - 1].m.size[2] / 2 : 2.05
         at.set(0, 0.66, long).applyQuaternion(o.quaternion).add(o.position); a.value.set(at.x, at.y, at.z, 1)
         at.set(0, -0.035, 1).normalize().applyQuaternion(o.quaternion); b.value.set(at.x, at.y, at.z, i ? 900 : 2600)
+        // the open cover keeps the lamps of whoever waits behind off the engine
+        if (i && cover) { at.set(0, 0, 1).applyQuaternion(car.quaternion); if (o.position.distanceTo(car.position) < 40 && (o.position.x - car.position.x) * at.x + (o.position.z - car.position.z) * at.z < 0) b.value.w *= 1 - 0.94 * cover }
       })
       at.set(0, 0.73, -2.2).applyQuaternion(car.quaternion).add(car.position); TAIL.a.value.set(at.x, at.y, at.z, 0.3 + tail * tail * 2.4)
       TAIL.b.value.set(0, 0, 1).applyQuaternion(car.quaternion); TAIL.c.value.set(1, 0, 0).applyQuaternion(car.quaternion)

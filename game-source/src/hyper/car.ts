@@ -10,6 +10,7 @@ import { T, type N } from './kit'
 import { P as KIND } from './phone'
 import { around, polished } from './probe'
 import { chains } from './chains'
+import { makeBay } from './bay'
 import { join } from './merge'
 import { BODY, FINISH, METAL, STRIPES, TRIM, type Look } from './look'
 import { madeRims, type Rim } from './rims'
@@ -163,12 +164,15 @@ export async function buildCar() {
   const black = new THREE.MeshPhysicalNodeMaterial({ color: '#050506', roughness: 0.3 }), red = new THREE.MeshPhysicalNodeMaterial({ color: '#2a0103', roughness: 0.12 })
   // one even line of deep red: thin while driving, filling the whole lens and hotter in the middle when braking
   red.emissiveNode = vec3(1, core.mul(core).mul(slow).mul(0.035).add(0.007), core.mul(slow).mul(0.012).add(0.005)).mul(mix(0.12, 1, core)).mul(mix(0.75, 3.6, slow)).mul(ends)
-  for (const [o, m] of [[frame, black], [lens, red]] as const) { m.envNode = around(float(0.4)); m.mrtNode = polished; const q = new THREE.Mesh(o.geometry, m); q.frustumCulled = false; car.add(q) }
+  const strip = ([[frame, black], [lens, red]] as const).map(([o, m]) => { m.envNode = around(float(0.4)); m.mrtNode = polished; const q = new THREE.Mesh(o.geometry, m); q.frustumCulled = false; car.add(q); return q })
   const wing = makeWing(), gloss = new THREE.MeshPhysicalNodeMaterial({ color: '#15171a', metalness: 0.3, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.05, side: THREE.DoubleSide })
   gloss.envNode = around(); gloss.mrtNode = polished
   wing.traverse((o) => { const q = o as unknown as THREE.Mesh; if (q.isMesh) { q.material = gloss; q.castShadow = q.receiveShadow = true; q.frustumCulled = false } })
   car.add(wing as unknown as THREE.Object3D)
+  /** The cover over the engine, with the wing and the light bar on it. */
+  const bay = makeBay(car, [...strip, wing as unknown as THREE.Object3D], { color: u.paint, metal: u.metal })
   return {
+    bay,
     group: car, light: u, wing: (k: number) => tiltWing(wing, k),
     tyre: fitTyre,
     /** Puts on what was chosen in the workshop. */

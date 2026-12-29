@@ -188,7 +188,7 @@ export async function buildStage(canvas: HTMLCanvasElement, say: (what: string, 
       n++
       if (n % 12 === 1 || fresh > 1 || warming) for (const c of casting) c.o.castShadow = warming || c.at.distanceTo(camera.position) < c.far
       csm.lights.forEach((l, i) => { const s = (l as THREE.DirectionalLight).shadow; s.autoUpdate = false; if (i) s.camera.layers.enable(3); if (!i || fresh > 0 || n % 4 === (i === 1 ? 0 : 1) || (i === 1 && P.shadow.turns === 2 && n % 4 === 2)) s.needsUpdate = true })
-      post.lamps(car.group, traffic.cars, camera, car.light.tail.value)
+      post.lamps(car.group, traffic.cars, camera, car.light.tail.value, car.bay.open)
       const at = car.group.position, by = traffic.cars.filter((c) => c.g.visible).sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))
       LEFT.a.value.copy(FEET[0].a.value); LEFT.b.value.copy(FEET[0].b.value); if (fresh > 0) LEFT.b.value.w = 0
       FEET.forEach((f, i) => { const c = by[i - 1]; if (!i) { const a = car.group.rotation.setFromQuaternion(car.group.quaternion, 'YXZ').y; f.a.value.set(at.x, at.z, Math.sin(a), Math.cos(a)); f.b.value.set(0.92, 2.15, at.y, 1) } else if (c) { f.a.value.set(c.x, c.z, Math.sin(c.yaw), Math.cos(c.yaw)); f.b.value.set(c.wide, c.half, c.g.position.y, 1) } else f.b.value.w = 0 })

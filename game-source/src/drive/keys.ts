@@ -9,9 +9,9 @@ const held = new Set<string>()
 export const hold = (code: string, on: boolean) => { if (on) held.add(code); else held.delete(code) }
 
 /** Follows the keyboard. Codes are places on the keyboard, so WASD works on every layout. */
-export function watchKeys(onReset: () => void, onNight: () => void, onWeather: () => void, onRadio: () => void) {
+export function watchKeys(onReset: () => void, onNight: () => void, onWeather: () => void, onRadio: () => void, /** Whether Ctrl is a key of the game, so that the driving keys count while it is held. */ ctrl = () => false) {
   const down = (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.metaKey || e.altKey || (e.ctrlKey && !(ctrl() && MAP[e.code]))) return
     if (e.code === 'KeyR' && !e.repeat) onReset()
     if (e.code === 'KeyN' && !e.repeat) onNight()
     if (e.code === 'KeyT' && !e.repeat) onWeather()
