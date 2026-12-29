@@ -3,11 +3,13 @@ import { BASE, light, T, type N } from './kit'
 import { buildClouds } from './clouds'
 import type { Look } from './weather'
 import { START } from './world'
-const { Fn, vec2, float, texture, positionWorld, cameraPosition, uniform, mix, smoothstep, time } = T
+const { Fn, vec2, vec3, float, texture, positionWorld, cameraPosition, uniform, mix, smoothstep, time } = T
 void time
 
 /** Where the sun stands, as seen from above: over the lake and a little ahead when the drive starts. */
 const AZ = Math.atan2(0.42, -0.9)
+/** Half the width of the moon in the sky (about 0.8 degrees), with the empty rim of its picture. */
+const MOON = 0.0165
 
 export function buildSky(renderer: THREE.WebGPURenderer, size?: number) {
   const clouds = buildClouds(renderer, size), eye = new THREE.Vector3(START.x, START.y + 1.5, START.z)
@@ -24,11 +26,15 @@ export function buildSky(renderer: THREE.WebGPURenderer, size?: number) {
   })
   /** The same with the clouds in front of it. */
   const full = Fn(([d]: N[]) => { const c = clouds.sample(d); return look(d).mul(c.w).add(c.xyz) })
+  // the moon stands where the light of the night comes from, a little larger than life. It hides the stars behind it
+  const moon = uniform(0), side = uniform(new THREE.Vector3(1, 0, 0)), rise = uniform(new THREE.Vector3(0, 1, 0)), face = new THREE.TextureLoader().load(`${BASE}moon.webp`)
+  face.anisotropy = 4
+  const lune = (d: N, k: N) => { const c = texture(face, vec2(d.dot(side), d.dot(rise)).div(k.max(0.5)).div(MOON).mul(0.5).add(0.5)), on = smoothstep(0.98, 0.99, k).mul(moon); return { hides: c.a.mul(on).mul(0.35), shine: c.rgb.mul(c.rgb).mul(c.a).mul(vec3(1, 0.97, 0.90)).mul(on).mul(0.62).add(light.sunColor.mul(moon).mul(k.max(0).pow(5200).mul(0.28).add(k.max(0).pow(700).mul(0.09)))) } }
   // a sky for the eye, with the sun in it
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false })
   const d = positionWorld.sub(cameraPosition).normalize(), k = d.dot(light.sun)
-  const veil = clouds.sample(d)
-  m.colorNode = look(d).mul(veil.w).add(veil.xyz).add(light.sunColor.mul(veil.w.pow(1.5)).mul(smoothstep(0.99994, 0.99998, k).mul(900).mul(disc).add(k.max(0).pow(2600).mul(2.2).mul(disc)).add(k.max(0).pow(180).mul(0.1))))
+  const veil = clouds.sample(d), at = lune(d, k)
+  m.colorNode = look(d).mul(at.hides.oneMinus()).add(at.shine).mul(veil.w).add(veil.xyz).add(light.sunColor.mul(veil.w.pow(1.5)).mul(smoothstep(0.99994, 0.99998, k).mul(900).mul(disc).add(k.max(0).pow(2600).mul(2.2).mul(disc)).add(k.max(0).pow(180).mul(0.1))))
   const dome = new THREE.Mesh(new THREE.SphereGeometry(15000, 48, 24), m)
   dome.frustumCulled = false; dome.renderOrder = 10
   // the same sky for the light that comes from all around, with lit ground under it
@@ -48,6 +54,7 @@ export function buildSky(renderer: THREE.WebGPURenderer, size?: number) {
       const el = (s.elev * Math.PI) / 180
       sun.set(Math.cos(AZ) * Math.cos(el), Math.sin(el), Math.sin(AZ) * Math.cos(el))
       light.sun.value.copy(sun); light.sunColor.value.setRGB(...s.sun); light.sky.value.setRGB(...s.sky)
+      moon.value = s.moon; side.value.set(-sun.z, 0, sun.x).normalize(); rise.value.crossVectors(side.value, sun).normalize()
       turn.value = s.u - 0.5 - AZ / (2 * Math.PI); max.value = s.max; tint.value.setRGB(...s.tint); disc.value = s.disc; calm.value = s.file === 'sky_night' ? 16 : 0
       const E = [0, 1, 2].map((i) => (s.sun[i] * Math.sin(el) * 0.75 + s.sky[i]) / Math.PI), g = s.snow ? [0.6, 0.62, 0.66] : [0.27, 0.215, 0.12]
       bounce.value.setRGB(E[0] * g[0], E[1] * g[1], E[2] * g[2])

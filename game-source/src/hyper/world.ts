@@ -503,12 +503,12 @@ export const POSTS: Post[] = []
   const along = (from: number, to: number, gap: number, side: number, out: number) => {
     for (let s = from; s <= to; s += gap) { const i = Math.round(s / STEP) % COUNT, m = marks[i], x = m.x + m.dz * side * (HALF + out), z = m.z - m.dx * side * (HALF + out), f = flat(x, z); if (meets(i, x, z, 2) || (f && f.d < 1)) continue; put(x, z, m.y, Math.atan2(-m.dz * side, m.dx * side), false) }
   }
-  along(1494, 2326, 39, 1, 2.05)
-  along(352, 470, 39, -1, 1.7)
+  along(1510, 2326, 92, 1, 2.05)
+  along(352, 470, 117, -1, 1.7)
   // in the village
   if (VILLAGE) for (let i = 1; i < STREET.length - 1; i++) { const [x, z] = STREET[i], [ax, az] = STREET[i - 1], [bx, bz] = STREET[i + 1], l = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / l, dz = (bz - az) / l, k = i % 2 ? 1 : -1, X = x + dz * k * 4.3, Z = z - dx * k * 4.3; put(X, Z, landAt(x, z), Math.atan2(-dz * k, dx * k), false) }
-  for (let i = 12; i < climb.length - 9; i += 13) {
-    const a = climb[i - 1], b = climb[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / l, dz = (b.z - a.z) / l, k = i % 26 === 12 ? 1 : -1
+  for (let i = 12; i < climb.length - 9; i += 32) {
+    const a = climb[i - 1], b = climb[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / l, dz = (b.z - a.z) / l, k = i % 64 === 12 ? 1 : -1
     // on the side that is free, a little outside the gravel
     for (const s of [k, -k]) { const o = 3.4 + 1.1 * (1 - ramp(12, 26, Math.hypot(climb[i].x - 852, climb[i].z + 414))), x = climb[i].x + dz * s * o, z = climb[i].z - dx * s * o, c = onRoad(x, z); if ((c && c.far < HALF + 1.5) || flat(x, z)!.d < 0.4) continue; put(x, z, climb[i].y, Math.atan2(-dz * s, dx * s), true); break }
   }

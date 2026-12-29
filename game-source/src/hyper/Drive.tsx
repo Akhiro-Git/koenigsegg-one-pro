@@ -78,7 +78,7 @@ function Credits() {
       <p>Cars, simplified and repainted, <a href="https://creativecommons.org/licenses/by/4.0/" {...out}>CC BY 4.0</a>: {MODELS.map(([what, who, at], i) => <span key={at}>{i ? ', ' : ''}<a href={`https://sketchfab.com/3d-models/${at}`} {...out}>{what}</a> by {who}</span>)}.</p>
       <p>Engine sound from recordings of other cars, cut and mixed: <a href="https://freesound.org/s/73748/" {...out}>Aston Martin DB9</a> by tall.alex (<a href="https://creativecommons.org/licenses/by/3.0/" {...out}>CC BY 3.0</a>), <a href="https://freesound.org/s/457733/" {...out}>Audi R8</a> by Jonas_Jocys (CC BY 4.0) and <a href="https://freesound.org/s/564373/" {...out}>a start-up</a> by JaimeLopes (CC0).</p>
       <p>Horns from recordings, all CC0: <a href="https://freesound.org/s/569613/" {...out}>car</a> by wanaki, <a href="https://freesound.org/s/505322/" {...out}>sports car</a> by marcelweiss, <a href="https://freesound.org/s/174819/" {...out}>truck</a> by goose278 and <a href="https://freesound.org/s/378351/" {...out}>scooter</a> by 13FPanska_Mikova_Adela.</p>
-      <p>Trees, ground, skies and furniture: <a href="https://polyhaven.com" {...out}>Poly Haven</a>, CC0.</p>
+      <p>Trees, ground, skies and furniture: <a href="https://polyhaven.com" {...out}>Poly Haven</a>, CC0. The moon: <a href="https://svs.gsfc.nasa.gov/4720" {...out}>NASA’s Scientific Visualization Studio</a>.</p>
     </div>
   </details>
 }
@@ -103,12 +103,12 @@ function Loading({ what, done }: { what: string; done: number }) {
 }
 
 export function Drive() {
-  const box = useRef<HTMLDivElement>(null), [load, setLoad] = useState({ what: 'Loading', done: 0.02 }), [ready, setReady] = useState(false), [failed, setFailed] = useState(''), [crashed, setCrashed] = useState(gaveUp), [going, setGoing] = useState(false), [quip, setQuip] = useState({ text: '', n: 0 }), [heard, setHeard] = useState(savedSound), [meter, setMeter] = useState(q.has('fps')), [level, setLevel] = useState<Level>(LEVEL), [air, setAir] = useState<Air>(() => { if (place) return place.air; const s = q.get('sky'), h = q.get('hour'); return { sky: s && Object.hasOwn(SKY, s) ? (s as Air['sky']) : 'clear', hour: h && Object.hasOwn(HOUR, h) ? (h as Air['hour']) : 'day' } }), [seat, setSeat] = useState<'chase' | 'driver'>(place?.seat ?? (q.get('seat') === 'driver' ? 'driver' : 'chase'))
+  const box = useRef<HTMLDivElement>(null), [load, setLoad] = useState({ what: 'Loading', done: 0.02 }), [ready, setReady] = useState(false), [failed, setFailed] = useState(''), [crashed, setCrashed] = useState(gaveUp), [going, setGoing] = useState(false), [quip, setQuip] = useState({ text: '', n: 0 }), [heard, setHeard] = useState(savedSound), [meter, setMeter] = useState(q.has('fps')), [level, setLevel] = useState<Level>(LEVEL), [air, setAir] = useState<Air>(() => { if (place) return { ...place.air, sky: place.air.sky in SKY ? place.air.sky : 'clear' }; const s = q.get('sky'), h = q.get('hour'); return { sky: s && Object.hasOwn(SKY, s) ? (s as Air['sky']) : 'clear', hour: h && Object.hasOwn(HOUR, h) ? (h as Air['hour']) : 'day' } }), [seat, setSeat] = useState<'chase' | 'driver'>(place?.seat ?? (q.get('seat') === 'driver' ? 'driver' : 'chase'))
   const stage = useRef<Stage>(null), live = useRef({ going, seat, level, air, photo: false, garage: false, music: false, horn: 'sport' as Horn }), speed = useRef<HTMLSpanElement>(null), gear = useRef<HTMLSpanElement>(null), revs = useRef<HTMLDivElement>(null), fps = useRef<HTMLSpanElement>(null), dot = useRef<SVGCircleElement>(null)
   const ctx = useRef<AudioContext>(null), sound = useRef<ReturnType<typeof driveSound>>(null), reset = useRef(() => {}), chosenLevel = useRef(BY_HAND), later = useRef(0), kept = useRef<Level>(LEVEL)
   const [look, setLook] = useState<Look>(() => savedLook(chosen())), [tyre, setTyre] = useState(() => savedSetup().tyre), [garage, setGarage] = useState(false), [photo, setPhoto] = useState(false), [music, setMusic] = useState(false)
   const full = useFull()
-  const horn = useRef<ReturnType<typeof makeHorn>>(null), honking = useRef(false), tipper = useRef<HTMLDivElement>(null), opener = useRef<HTMLButtonElement>(null), game = useRef<ReturnType<typeof play>>(null), grab = useRef<(() => void) | null>(null)
+  const horn = useRef<ReturnType<typeof makeHorn>>(null), honking = useRef(false), tipper = useRef<HTMLDivElement>(null), opener = useRef<HTMLButtonElement>(null), height = useRef<HTMLParagraphElement>(null), game = useRef<ReturnType<typeof play>>(null), grab = useRef<(() => void) | null>(null)
   live.current = { going, seat, level, air, photo, garage, music, horn: look.horn }
 
   /** Whether something is open that is used with the pointer. */
@@ -142,6 +142,7 @@ export function Drive() {
         const k = l.going ? keys.read() : PARKED, p = l.going ? pad.read(dt) : null, how: Input = p && !(k.gas || k.brake || k.steer || k.hand) ? p : k, lean = l.going ? Number(tip.up) - Number(tip.down) : 0
         g.step(lean ? { ...how, tilt: lean } : how, dt, l.seat, sound.current)
         if (tipper.current) tipper.current.hidden = !g.aloft
+        if (height.current) { const h = g.high, text = h > 0 ? `${h < 9.95 ? h.toFixed(1) : Math.round(h)} m` : ''; if (text && height.current.textContent !== text) height.current.textContent = text; height.current.style.opacity = text ? '1' : '0' }
         if (opener.current) { const b = opener.current, words = g.lid.want ? 'Close' : 'Open engine'; b.hidden = !(g.lid.want || g.rest > 0.5); if (b.textContent !== words) b.textContent = words }
         const c = g.c
         if (speed.current) speed.current.textContent = String(Math.round(Math.abs(c.speed) * 3.6))
@@ -291,6 +292,7 @@ export function Drive() {
       {going && !photo && !garage && <>
         {(PHONE || !music) && <Map to={dot} />}
         <p role="status" className="pointer-events-none absolute inset-x-6 top-[17%] text-center">{quip.text && <Quip key={quip.n} text={quip.text} />}</p>
+        <p ref={height} aria-hidden style={{ opacity: 0 }} className={`title pointer-events-none absolute inset-x-0 text-center text-white tabular-nums transition-opacity duration-300 [text-shadow:0_1px_12px_rgb(0_0_0/0.5)] ${PHONE ? 'top-[24%] text-4xl' : 'top-[12%] text-7xl'}`} />
         {PHONE && <Thumbs />}
         {PHONE && <div ref={tipper} hidden className="absolute right-5 bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+8.75rem)]"><div className="flex gap-3">{(['up', 'down'] as const).map((w) => { const rest = () => { tip[w] = false }; return <button key={w} type="button" onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); tip[w] = true }} onPointerUp={rest} onPointerCancel={rest} onLostPointerCapture={rest} className="h-12 w-22 touch-none rounded-2xl bg-ink/45 text-[13px] font-semibold text-white active:bg-ink/75">Nose {w}</button> })}</div></div>}
         {PHONE && <button ref={opener} type="button" hidden onClick={() => game.current?.hood()} className="absolute right-5 bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+8.75rem)] h-12 rounded-2xl bg-ink/45 px-5 text-[13px] font-semibold text-white active:bg-ink/75">Open engine</button>}
@@ -328,7 +330,7 @@ function play(s: Stage, say: (line: string) => void, shop: (open: boolean) => vo
   const rocks = new globalThis.Map<number, { x: number; z: number; r: number }[]>(), into = (to: typeof cells, t: { x: number; z: number; r: number }) => { const k = key(t.x, t.z), l = to.get(k); if (l) l.push(t); else to.set(k, [t]) }
   for (const t of s.trees) if (t.size > 0.3) into(cells, { x: t.x, z: t.z, r: t.r * t.size })
   for (const t of [...s.roadside.solid, ...s.places.solid]) into(rocks, t)
-  const g = { c: fresh() as CarState, aim: START.yaw, far: 0, climb: 0, hurt: 0, tail: 0.45, flap: 0, gas: 0, gear: 1, crackle: 0, calm: 9, cut: true, /** After a reset the handbrake holds the car, also on a slope, until somebody drives. */ parked: false, /** Other tyres or wheels were just put on: for so many more seconds the front wheels are turned and the camera is beside one, `close` from 0 to 1. */ show: 0, close: 0, /** On a ramp or in the air. */ aloft: false, drop: 0, /** How far the snow chains are on, from 0 to 1. The car then also stands higher. */ chain: 0, setup, /** In the workshop: whether the car stands on the ring, was already looked after, and the pedals have been let go since. */ held: false, served: false, free: false, met: false,
+  const g = { c: fresh() as CarState, aim: START.yaw, far: 0, climb: 0, hurt: 0, tail: 0.45, flap: 0, gas: 0, gear: 1, crackle: 0, calm: 9, cut: true, /** After a reset the handbrake holds the car, also on a slope, until somebody drives. */ parked: false, /** Other tyres or wheels were just put on: for so many more seconds the front wheels are turned and the camera is beside one, `close` from 0 to 1. */ show: 0, close: 0, /** On a ramp or in the air. */ aloft: false, /** The height to show, for how long the car has been in the air, the highest so far, and for how long that still stays. */ high: 0, rise: 0, peak: 0, stay: 0, drop: 0, /** How far the snow chains are on, from 0 to 1. The car then also stands higher. */ chain: 0, setup, /** In the workshop: whether the car stands on the ring, was already looked after, and the pedals have been let go since. */ held: false, served: false, free: false, met: false,
     /** The cover over the engine: whether it should be open, how far it is, how close the camera is to it, and from where that looks. */
     lid: { want: false, k: 0, near: 0, a: 1.1, e: 0.6, zoom: 1, was: [0, 0] }, /** For how long the car has been standing. */ rest: 0,
     hood() {
@@ -342,7 +344,7 @@ function play(s: Stage, say: (line: string) => void, shop: (open: boolean) => vo
     leave() { if (g.held) { g.held = false; g.show = 0; shop(false) } },
     /** A picture in photo mode: nothing moves, only the camera. */
     still(dt: number) { s.car.move(g.c, g.chain); inside.update(s.renderer, s.probe.scene, s.car.group, g.c, setup, false); s.post.exposure.value += (s.expose() - s.post.exposure.value) * ease(4, dt); aimShot(cam, s.car.group, dt) },
-    light: ignite, back() { const { p, yaw } = g.c, to = nearestRoad(p[0], p[1], p[2], yaw, s.traffic.cars); g.put(level(makeCar(to.x, to.z, to.yaw, ground))); g.parked = true; s.roadside.mend() }, put(c: CarState) { g.c = c; g.cut = true; Object.assign(g.lid, { want: false, k: 0, near: 0 }); s.car.bay.set(0, 0); g.parked = false; g.hurt = 0; g.leave() }, step }
+    light: ignite, back() { const { p, yaw } = g.c, to = nearestRoad(p[0], p[1], p[2], yaw, s.traffic.cars); g.put(level(makeCar(to.x, to.z, to.yaw, ground))); g.parked = true; s.roadside.mend() }, put(c: CarState) { g.c = c; g.cut = true; Object.assign(g.lid, { want: false, k: 0, near: 0 }); s.car.bay.set(0, 0); g.parked = false; g.hurt = 0; g.high = g.rise = g.stay = 0; g.leave() }, step }
   const moved = solid((x, z) => { const l: Thing[] = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = key(x + i * 12, z + j * 12); l.push(...(cells.get(k) ?? []), ...(rocks.get(k) ?? [])) } return l })
   const off = new THREE.Vector3(), cam = s.camera, canopy = (x: number, z: number) => {
     let all = 0
@@ -403,6 +405,10 @@ function play(s: Stage, say: (line: string) => void, shop: (open: boolean) => vo
     // for a moment longer, so that the two buttons on a phone don't flicker
     g.drop = high && !g.held ? 0.4 : g.drop - dt; g.aloft = g.drop > 0
     if (!g.aloft && PHONE) tip.up = tip.down = false
+    // how high a jump goes: counting while the car is in the air, then the highest for a moment. Bumps are not worth a number
+    const over = m.p[1] - CENTRE.y - ground.height(m.p[0], m.p[2]), up = flying && !g.held
+    if (up) { if (!g.rise) g.peak = 0; g.rise += dt; g.peak = Math.max(g.peak, over); if (g.rise > 0.3 && g.peak > 0.7) { g.high = Math.max(0.1, over); g.stay = 1.8 } }
+    else { g.rise = 0; g.stay -= dt; g.high = g.stay > 0 ? g.peak : 0 }
     const sin = Math.sin(m.yaw), cos = Math.cos(m.yaw), x = m.p[0] - CENTRE.z * sin, z = m.p[2] - CENTRE.z * cos
     // fences and signs give way, and take a little of the speed with them
     const floor = m.p[1] - CENTRE.y - ground.height(m.p[0], m.p[2])

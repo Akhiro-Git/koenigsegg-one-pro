@@ -6,7 +6,7 @@ import type { CarState } from '../sim/chassis'
 import { lightBar } from '../car/lightBar'
 import { makeWing, tiltWing } from '../sim/wing'
 import { cabin, HANDS, mirror, panes, screen, seat, shown, turning } from './inside'
-import { T, type N } from './kit'
+import { light, T, type N } from './kit'
 import { P as KIND } from './phone'
 import { around, polished } from './probe'
 import { chains } from './chains'
@@ -91,6 +91,12 @@ export async function buildCar() {
     if (part === 'Emissive') m.emissiveNode = (old.emissiveMap ? texture(old.emissiveMap, uv()).rgb : vec3(1)).mul(vec3(old.emissive.r, old.emissive.g, old.emissive.b)).mul(3).mul(u.head)
     // the rear lamps are the same deep red as the bar, their single lights run together behind the lens
     if (part === 'Emissive' && old.emissiveMap) { const seen = (b: number) => (texture(old.emissiveMap, uv()) as N).bias(b).rgb.dot(vec3(0.6, 0.3, 0.1)), on = seen(0).mul(0.16).add(seen(2).mul(0.5)).add(seen(4).mul(1.1)); m.emissiveNode = select(at.z.greaterThan(0), m.emissiveNode, vec3(1, 0.01, 0.006).mul(on).mul(u.tail.mul(u.tail).mul(1.5).add(0.35))) }
+    // behind the lens of each rear lamp a ring of light runs round, with a thin line through the middle, and the reflector takes some of it
+    if (['Emissive', 'Steel', 'Cockpit'].includes(part)) {
+      const x = at.x.abs(), ring = vec2(x.sub(x.clamp(0.563, 0.794)), at.y.sub(0.6715)).length().sub(0.0348).abs(), line = vec2(x.sub(x.clamp(0.575, 0.80)), at.y.sub(0.673)).length(), here = step(at.z, -1.83).mul(step(0.62, at.y)).mul(step(at.y, 0.722)).mul(step(0.505, x)).mul(step(x, 0.85))
+      const lit = exp(ring.div(0.0042).pow(2).negate()).add(exp(line.div(0.0034).pow(2).negate()).mul(0.55)).add(exp(ring.div(-0.013)).mul(0.10)).add(0.02), on = lit.mul(here).mul(smoothstep(0.5, 1.5, u.tail).mul(2.6).add(0.55)).mul(mix(2.4, 1, light.night))
+      m.emissiveNode = ((m.emissiveNode as N) ?? vec3(0)).add(vec3(1, on.mul(0.02).add(0.006), 0.006).mul(on))
+    }
     // the light bar shines on the bodywork around it
     if (['Body', 'OutCarbonFiber', 'Grills'].includes(part)) { const to = vec3(at.x.clamp(-0.57, 0.57), 0.7325, -2.05).sub(at), r = to.length(); m.emissiveNode = vec3(1, 0.008, 0.004).mul(c.r.mul(0.7).add(0.05)).mul(u.tail.mul(u.tail).mul(0.27).add(0.1)).mul(face.normalize().dot(to.div(r)).add(0.28).max(0).div(r.mul(8).add(r.mul(r).mul(130)).add(1))).mul(step(at.z, -1.2)) }
     if (part === 'Cockpit') {
@@ -145,7 +151,7 @@ export async function buildCar() {
       if (!old.normalMap) m.normalNode = transformNormalToView(varying(t.n)).normalize()
     }
     if (part === 'Emissive') { const px = screen(at), on = px.x.greaterThanEqual(0); m.colorNode = select(on, vec3(0.006), m.colorNode); m.metalnessNode = select(on, 0, metal); m.roughnessNode = select(on, 0.25, rough); m.emissiveNode = select(on, shown(px), m.emissiveNode) }
-    if (part === 'Steel') { const b = mirror(at, metal); m.colorNode = select(b.on, vec3(0), m.colorNode); m.metalnessNode = select(b.on, 0, metal); m.emissiveNode = select(b.on, b.rgb, vec3(0)) }
+    if (part === 'Steel') { const b = mirror(at, metal); m.colorNode = select(b.on, vec3(0), m.colorNode); m.metalnessNode = select(b.on, 0, metal); m.emissiveNode = select(b.on, b.rgb, (m.emissiveNode as N) ?? vec3(0)) }
     if (part === 'Cockpit' && old.map) {
       // the panes let the road through; everything else in the cockpit is solid
       const pane = new THREE.Mesh(panes(g, old.map), m)
