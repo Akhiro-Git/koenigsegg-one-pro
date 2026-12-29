@@ -8,7 +8,8 @@ import { flat, places, weave } from './bay'
 import { beside, hinged } from './doors'
 import { cabin } from './inside'
 import { light, noise, T, type N } from './kit'
-import { P as KIND, PHONE } from './phone'
+import { LIGHT } from './level'
+import { P as KIND } from './phone'
 import { around } from './probe'
 const { attribute, varying, vec2, vec3, float, positionGeometry, normalView, positionView, positionViewDirection, mix, smoothstep, step, sin, fwidth, max, texture, texture3D, select } = T
 
@@ -34,7 +35,7 @@ const COVERS: Record<string, [number, Box][]> = {
 }
 
 /** Scans of real leather, suede and carpet, and webbing and creases: how steep they are along and across, and how light. In sheets: leather, suede, carpet, webbing, creases. */
-const FINE = PHONE ? 512 : 1024, SIZE = [0.20, 0.17, 0.15, 0.019, 0.36], STEEP = PHONE ? [0.1845, 0.1225, 0.4672, 0.9609, 0.1397] : [0.3014, 0.1347, 0.5305, 1.3255, 0.1849]
+const FINE = LIGHT ? 512 : 1024, SIZE = [0.20, 0.17, 0.15, 0.019, 0.36], STEEP = LIGHT ? [0.1845, 0.1225, 0.4672, 0.9609, 0.1397] : [0.3014, 0.1347, 0.5305, 1.3255, 0.1849]
 const cloths = new THREE.DataArrayTexture(new Uint8Array(FINE * FINE * 4 * 5).fill(128), FINE, FINE, 5)
 cloths.format = THREE.RGBAFormat; cloths.wrapS = cloths.wrapT = THREE.RepeatWrapping; cloths.minFilter = THREE.LinearMipmapLinearFilter; cloths.magFilter = THREE.LinearFilter; cloths.generateMipmaps = true; cloths.anisotropy = KIND.slant
 async function fetchCloth() {
@@ -163,7 +164,7 @@ function cover(g: THREE.BufferGeometry, rules: [number, Box][]) {
 /** The file has the left side. The right side is the same, mirrored. */
 function both(src: THREE.Mesh) {
   const a = src.geometry, n = a.getAttribute('position').count, old = a.index!, pos = a.getAttribute('position'), nor = a.getAttribute('normal'), col = a.getAttribute('color'), surf = a.getAttribute('_surf'), glow = a.getAttribute('_light'), tex = a.getAttribute('uv'), v = new THREE.Vector3(), w = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(src.matrixWorld)
-  const P = new Float32Array(n * 6), Q = new Float32Array(n * 6), C = new Uint8Array(n * 8), S = new Uint8Array(n * 8), L = new Uint8Array(n * 8), U = new Float32Array(n * 4), D = new Float32Array(n * 2), index: number[] = [], /* on a phone the edge of the glass is thinner than a point of the picture, and would shine like a wire */ dull = PHONE ? 0.35 : 1, b8 = (x: number) => Math.round(Math.min(1, Math.max(0, x)) * 255), part = new Uint8Array(n)
+  const P = new Float32Array(n * 6), Q = new Float32Array(n * 6), C = new Uint8Array(n * 8), S = new Uint8Array(n * 8), L = new Uint8Array(n * 8), U = new Float32Array(n * 4), D = new Float32Array(n * 2), index: number[] = [], /* on a phone the edge of the glass is thinner than a point of the picture, and would shine like a wire */ dull = LIGHT ? 0.35 : 1, b8 = (x: number) => Math.round(Math.min(1, Math.max(0, x)) * 255), part = new Uint8Array(n)
   for (let i = 0; i < n; i++) {
     const g = (part[i] = Math.round(surf.getW(i) * 16)); const d = g === 8 ? 1 : g < 4 ? g : 0; D[i] = d; D[n + i] = d && d + 1
     v.fromBufferAttribute(pos, i).applyMatrix4(src.matrixWorld); for (const [k, s] of [[i, 1], [n + i, -1]]) { P[k * 3] = v.x * s; P[k * 3 + 1] = v.y; P[k * 3 + 2] = v.z }

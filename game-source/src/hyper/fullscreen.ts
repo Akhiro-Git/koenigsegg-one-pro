@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 type Keys = { lock?: (codes: string[]) => Promise<void>; unlock?: () => void }
 const keys = () => (navigator as unknown as { keyboard?: Keys }).keyboard
 /** W, T and N are the ones that no page can stop outside full screen. With Escape among them, a short press only frees the mouse, and holding it leaves full screen. */
-const OWN = [...'WASDTNREHOPQFLCBM'].map((k) => `Key${k}`).concat('Escape')
+const OWN = [...'WASDTNREHOPQFLCBMGK'].map((k) => `Key${k}`).concat('Escape')
 
 export const canFill = () => !!document.fullscreenEnabled
 export function fill() {

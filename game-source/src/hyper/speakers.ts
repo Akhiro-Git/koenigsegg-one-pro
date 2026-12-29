@@ -18,6 +18,9 @@ function cabin(ctx: BaseAudioContext) {
   return b
 }
 
+/** How much gets through the closed car: where its walls begin to swallow the treble, twice, and what slips out through the gaps. */
+const SHUT = [470, 1350, 0.055]
+
 /** Everything between a song and the ears. `move` is called for every picture. */
 export function carSpeakers(ctx: BaseAudioContext, to: AudioNode = ctx.destination) {
   const f = (type: BiquadFilterType, frequency: number, gain = 0, Q = 0.7) => new BiquadFilterNode(ctx, { type, frequency, gain, Q })
@@ -34,7 +37,7 @@ export function carSpeakers(ctx: BaseAudioContext, to: AudioNode = ctx.destinati
   way(0, 0, 0.9, 0); way(0, 1, 0.24, 0.0007); way(1, 1, 0.78, 0.0017); way(1, 0, 0.26, 0.0023)
   join.connect(dry).connect(inside); join.connect(room).connect(wet).connect(inside); inside.connect(out)
   // ---- outside: the body of the car swallows the treble and hums along with the bass. An open door lets the rest out
-  const one = new GainNode(ctx, { gain: 0.8, channelCount: 1, channelCountMode: 'explicit' }), hum = f('peaking', 92, 6, 1.2), wall1 = f('lowpass', 340, 0, 0.6), wall2 = f('lowpass', 900, 0, 0.5), gap = f('highpass', 500, 0, 0.5), leak = new GainNode(ctx, { gain: 0.035 }), air = f('lowpass', 16000, 0, 0.5), outside = new GainNode(ctx, { gain: 0 })
+  const one = new GainNode(ctx, { gain: 0.8, channelCount: 1, channelCountMode: 'explicit' }), hum = f('peaking', 92, 6, 1.2), wall1 = f('lowpass', SHUT[0], 0, 0.6), wall2 = f('lowpass', SHUT[1], 0, 0.5), gap = f('highpass', 500, 0, 0.5), leak = new GainNode(ctx, { gain: SHUT[2] }), air = f('lowpass', 16000, 0, 0.5), outside = new GainNode(ctx, { gain: 0 })
   const place = new PannerNode(ctx, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 3.2, rolloffFactor: 1.15, maxDistance: 400 })
   bus.connect(one); one.connect(hum).connect(wall1).connect(wall2).connect(air); one.connect(gap).connect(leak).connect(air); air.connect(place).connect(outside).connect(out)
   const set = (p: AudioParam, v: number, t: number) => (t ? p.setTargetAtTime(v, ctx.currentTime, t) : (p.value = v))
@@ -51,7 +54,7 @@ export function carSpeakers(ctx: BaseAudioContext, to: AudioNode = ctx.destinati
       set(place.positionX, car.x, t); set(place.positionY, car.y + 0.7, t); set(place.positionZ, car.z, t)
       const o = soft(0, 0.7, open)
       set(inside.gain, seated ? 1 : 0, slow); set(outside.gain, seated ? 0 : 1.25 - 0.35 * o, slow)
-      set(wall1.frequency, 340 * (9000 / 340) ** o, slow); set(wall2.frequency, 900 * (14000 / 900) ** o, slow); set(hum.gain, 6 - 4 * o, slow); set(leak.gain, 0.035 + 0.2 * o, slow)
+      set(wall1.frequency, SHUT[0] * (9000 / SHUT[0]) ** o, slow); set(wall2.frequency, SHUT[1] * (14000 / SHUT[1]) ** o, slow); set(hum.gain, 6 - 4 * o, slow); set(leak.gain, SHUT[2] + (0.235 - SHUT[2]) * o, slow)
       set(air.frequency, Math.max(1800, 17000 / (1 + d / 45)), slow)
       // with the doors open some of the cabin's bass gets away
       set(low.gain, 5 - 2.5 * o, slow); set(wet.gain, 0.34 - 0.16 * o, slow)
@@ -71,6 +74,8 @@ export function through(el: HTMLMediaElement) {
     void ctx.resume()
   } catch { /* it plays from the browser then */ }
 }
+/** How loud everything is that plays through the car. False when this browser has no such speakers, and the players have to do it. */
+export const gain = (v: number) => { if (mine) mine.bus.gain.value = v; return !!mine }
 /** Players that a page may only make louder or quieter, such as YouTube's: they hear how loud the car is from here, 0 to 1. */
 export const loud = { now: 1, tell: undefined as ((v: number) => void) | undefined }
 export function hear(...a: Parameters<ReturnType<typeof carSpeakers>['move']>) {

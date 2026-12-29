@@ -4,11 +4,11 @@
  */
 import * as THREE from 'three/webgpu'
 import { light, T, type N } from './kit'
-import { PHONE } from './level'
+import { LIGHT } from './level'
 const { attribute, uniform, vec3, vec4, mix, float, select, positionGeometry, normalGeometry, normalLocal, positionPrevious, smoothstep, varying, step, Fn } = T
 
 /** Which points of each part belong to 1 the left door, 2 the right door, 3 the left arm, 4 the right arm, 0 none: the number, how many points in a row, and so on. Made by tools/doors/find.mjs. */
-const PARTS: Record<string, number[]> = PHONE
+const PARTS: Record<string, number[]> = LIGHT
   ? { Body: [0, 1969, 2, 755, 1, 769, 0, 3185, 1, 526, 2, 522, 0, 5893], InCarbonFiber: [0, 279, 1, 900, 2, 893, 0, 3930, 2, 293, 1, 292, 0, 1289], Cockpit: [0, 8609, 1, 254, 0, 1358, 2, 254, 0, 897, 1, 196, 2, 199, 0, 1178, 1, 47, 2, 48, 0, 1164], Steel: [0, 2209, 3, 182, 4, 163, 0, 112, 1, 34, 2, 36, 0, 87, 2, 9, 0, 18, 1, 9, 0, 923, 1, 180, 2, 277, 1, 110, 0, 3911, 1, 902, 3, 832, 4, 818, 2, 844] }
   : { Body: [0, 3548, 2, 1262, 1, 1262, 0, 5795, 1, 811, 2, 811, 0, 11223], InCarbonFiber: [0, 626, 1, 1583, 2, 1583, 0, 8851, 2, 487, 1, 487, 0, 2543], Cockpit: [0, 15758, 1, 502, 0, 2731, 2, 502, 0, 1937, 1, 221, 2, 221, 0, 2165, 1, 81, 2, 81, 0, 1947], Steel: [0, 6683, 3, 328, 4, 272, 0, 346, 1, 175, 2, 169, 0, 197, 2, 29, 0, 85, 1, 25, 0, 1491, 1, 555, 2, 566, 1, 206, 0, 11046, 1, 2120, 3, 2151, 4, 1589, 2, 1405] }
 export const DOORED = Object.keys(PARTS)
