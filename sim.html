@@ -10,6 +10,8 @@
       gtag('config', 'G-6049M4ZR5V');
     </script>
     <meta charset="UTF-8" />
+    <!-- The game is for computers: a phone gets the note on hyper.html -->
+    <script>if (!/[?&](phone|computer)\b/.test(location.search) && !/Windows|CrOS/.test(navigator.userAgent) && (/Android|iPhone|iPad|iPod|Mobile/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) || matchMedia('(pointer: coarse)').matches)) location.replace('./hyper.html')</script>
     <title>Drive the One Pro, an unofficial fan concept by Studio Akhiro</title>
     <meta name="description" content="Take the car for a drive. Part of an unofficial fan concept about the Koenigsegg One Pro." />
     <meta name="viewport" content="width=device-width, initial-scale=1" />

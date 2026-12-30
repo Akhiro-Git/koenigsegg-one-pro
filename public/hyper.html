@@ -14,10 +14,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#1a1c1e" />
     <style>body{background:#15171a}</style>
-    <script type="module" crossorigin src="./real/hyper.js"></script>
-    <link rel="stylesheet" crossorigin href="./real/hyper.css">
+    <script>window.handheld = !/[?&](phone|computer)\b/.test(location.search) && !/Windows|CrOS/.test(navigator.userAgent) && (/Android|iPhone|iPad|iPod|Mobile/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) || matchMedia('(pointer: coarse)').matches)
+      if (!handheld) document.write('<link rel="stylesheet" crossorigin href="./real/hyper.css"><script type="module" crossorigin src="./real/hyper.js"><\/script>')</script>
+    
   </head>
   <body>
     <div id="root"></div>
-  </body>
+  <script>if (handheld) {
+        document.getElementById('root').innerHTML = "<style>\n@font-face { font-family: 'Instrument Sans Variable'; src: url(./real/instrument-sans-latin-wght-normal.woff2) format('woff2'); font-weight: 400 700; font-display: swap }\nhtml { background: #fff } body { margin: 0; background: #fff; color: #111214; font: 400 17px/1.5 'Instrument Sans Variable', system-ui, sans-serif }\nimg { display: block; width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover }\nmain { max-width: 34rem; margin: 0 auto; padding: 28px max(24px, env(safe-area-inset-left)) max(28px, env(safe-area-inset-bottom)) }\nh1 { margin: 0 0 12px; font-size: 34px; line-height: 1.1; font-weight: 500; letter-spacing: -0.03em; text-wrap: balance } p { margin: 0 0 24px }\nbutton { width: 100%; min-height: 52px; border: 0; border-radius: 6px; background: #111214; color: #fff; font: inherit; font-weight: 500 }\na { display: inline-flex; min-height: 44px; align-items: center; margin-top: 12px; color: inherit; text-underline-offset: 4px }\n@media (orientation: landscape) and (max-height: 560px) { #root { display: grid; grid-template-columns: 1fr 1fr; min-height: 100dvh } img { height: 100dvh; aspect-ratio: auto } main { align-self: center } }\n</style>\n<img src=\"./hyper/desktop-only.webp\" width=\"640\" height=\"360\" alt=\"The green Koenigsegg One Pro on a road between autumn trees\">\n<main><h1>This drive needs a computer</h1><p>The driving simulator runs on a laptop or desktop with a keyboard. Open this link there to take the car out.</p><button type=\"button\">Copy the link</button><a href=\"./\">Back to the website</a></main>"
+        document.querySelector('button').onclick = function () {
+          var b = this, link = location.origin + location.pathname, say = function (t) { b.textContent = t }
+          if (navigator.share) navigator.share({ url: link }).catch(function () {}); else if (navigator.clipboard) navigator.clipboard.writeText(link).then(function () { say('Link copied') }, function () { say(link) }); else say(link)
+        }
+        if (navigator.share) document.querySelector('button').textContent = 'Send the link to yourself'
+      }</script></body>
 </html>
